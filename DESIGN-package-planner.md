@@ -569,6 +569,10 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   building names in the i18n table, unknown keys as they are); the reduced note has no count.
   Smoke scenario `build-mode` in `send.smoke.mjs`.
 
+**Paste test (enc1, 2026-11-21):** *Plan building* planned without errors and every card
+was requested; the user reports it works. Not checked separately: the build queue read
+from the Buildings overview (queue icons).
+
 **Open:**
 - Academy build time (→3 doesn't fit the formula; rare in templates).
 - Long trips: with no max travel time set, a step can be paid by a delivery arriving hours
