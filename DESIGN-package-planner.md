@@ -460,6 +460,94 @@ off the books. It also calls `api.counterapi.dev` with the player id. Other appr
 senders (Shinko's balancer and minting sender, SaveBank's Advanced Resource Sender) are
 greedy as well; none maximises account-wide packages.
 
+Its **construction mode** (resources for X hours of Account Manager building; reviewed
+2026-11-21) fails the same way and more: defaults (hours 0, average factor 1) make it a
+plain equaliser, and any factor > 0 stacks the build cost on top of the average; under
+scarcity every receiver gets the same fraction *per resource*, so no village can afford a
+whole step; production is ignored; templates are matched by untrimmed name, so a mismatch
+silently gives a village zero demand; the queue's finish time is parsed from translated
+"today at" text (a failed parse is `NaN`, the stop condition never fires and the village
+asks for its whole template); paused villages count as managed. Its build-time formula is
+right (§10).
+
+## 10. Build mode (in design, 2026-11-21)
+
+An option next to packages: instead of filling academies, give every village the Account
+Manager develops enough resources for **its next X of building** (default **1:00**). Same
+transport machinery as §5 (global plan, travel cap, whole merchant loads, in-flight,
+warehouse limits, production until arrival, §7 sending); only the demand and the objective
+change.
+
+**Demand.** One unit = one **build step** (one level of one building), all three resources
+together, all-or-nothing, and only for *that* village. Steps are **ordered**: a village
+offers only its next step; once covered, the following one becomes its candidate. A
+partial merchant is allowed when it completes a step (as for packages). A step needing
+more of a resource than the warehouse holds ends that village's chain (the AM would build
+the warehouse first).
+
+**Covered time** of a village = remaining time of its current build queue + the build
+time of the steps its stock (+ production until arrival, + deliveries) pays for, in
+template order, up to the target.
+
+**Objective (locked 2026-11-21).** Repeatedly fill the village with the **lowest covered
+time**, one step at a time (so 50 empty queues are served round-robin, one step each).
+Ties: fewest resources per build-minute gained (cheap minutes win under scarcity), then the
+shorter walk, then village id (deterministic). Stops when every village reaches the target
+or nothing more is feasible. Not "empty queues first, then fewest points": one big empty
+village could eat a 100k step that would run ten small queues for an hour, and points-first
+starves everyone but the smallest. Small villages already go early (their minutes are
+cheap). A "Prioritize smaller villages" checkbox is deferred until a live run asks for it.
+
+**Givers.** Every village in the sender group; a managed village exports only what its own
+steps don't need (using its own stock is free, so the flow prefers it anyway).
+
+**Data** (all read-only; ≈ 2 + templates-in-use requests on top of §4):
+
+| What | Source |
+|---|---|
+| Managed villages, template per village | `am_village&page=-1` (the `[all]` link; all 156 villages on one page, enc1). Row: village id = `input.am_village_edit[value]` (= `span.village_anchor[data-id]`); template = 2nd cell, **plain text** (no id); status cell holds the `Pause` link `…action=village_status&village=<id>&status=1&h=…` |
+| Template steps | `am_village&mode=queue&template=<id>`: `.sortable_row[data-building]`, `.level_absolute` (from the old script; id = the `select[name=template]` option value) |
+| Current levels + queued steps | Buildings overview (already read): `.upgrade_building.b_<name>` levels; queued steps from the `.queue_icon img` file names (language-independent) |
+| Costs, build times | `/interface.php?func=get_building_info` (public, cache per world) |
+
+- **Active = the row has a link with `action=village_status` and `status=1`** (seen on an
+  Active row). Rows without it (Not managed, presumably paused) get no demand and can only
+  give. Never read the translated status text. The link is an action: never requested.
+- **Template matching by name**, trimmed, allowing the dropdown's ` (System)` suffix. A
+  name matching no template is a **visible warning**, never silent zero demand.
+- **Build time** (verified to the second on enc1, HQ 23: HQ→24 1:39:40, workshop→3 0:01:28,
+  market→17 1:24:04, farm→30 6:17:56, hiding place→3 0:00:26):
+  `round(build_time × 1.2^(L−1) × 1.05^(−HQ) × c[L])`, `c` = the old script's 30-entry
+  correction table (`c[1] = c[2] = 1`, `c[3] = 0.112292` … `c[30] = 1.056291`).
+  `get_building_info`'s `build_time` **already includes world speed** (main 250 = 900/3.6):
+  don't divide again. **Academy doesn't fit** (→3: 7:34:58 actual vs 2:23:01): open.
+- **Queue finish time = computed** from the queued steps with the formula above, not parsed
+  from "today at 21:32" text. It overestimates (the first step is partly done), so a
+  village gets slightly less than its target: the safe side.
+
+**Settings (decided 2026-11-21).** A `Packages | Build` switch in the same popup (same
+Calculate, cards and send flow); build target, default 1:00. *Count production until
+arrival* and the warehouse buffer (2%) apply as in package mode, production on by default.
+No combined "build first, then packages" mode in v1: run Build, then Packages; the first
+plan's transports are in flight for the second (§4), so nothing is sent twice.
+
+**Farm rule (decided 2026-11-21: modelled from the template, 0 extra requests).** The
+template page has one setting, *Prioritise farm upgrade at: Less than N% population
+available* (checkbox `farm_upgrade_toggle` + `select[name=population_upgrades]`, value N;
+user's *Classic*: on, 10%). No warehouse setting exists. With farm < 30 the next step is
+the farm when (a) the setting is on and free population < N% of the farm's capacity, or
+(b) the next template step needs more population than is free (the HQ page's "The Farm is
+too small"; per-level population from `get_building_info` `pop`/`pop_factor`). Population
+used/max comes from the Production overview. Example, enc1 village 075 (population
+20476/20476, HQ 23, farm 29, *Classic* targets HQ 24 / farm 30): next step farm → 30, then
+HQ → 24.
+
+**Open:**
+- Academy build time (→3 doesn't fit the formula; rare in templates).
+- Live: `group=` on `am_village`; a paused row's link (`status=0`?); the template page's
+  HTML (field names and step rows seen rendered only, names from the old script); the
+  template id in the dropdown.
+
 ## User test checkpoints (non-blocking)
 
 The user has no way to hand us live pages up front, so three paste tests on their world
