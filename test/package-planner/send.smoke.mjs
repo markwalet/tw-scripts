@@ -29,7 +29,19 @@ import { academyPage } from './fixtures/academy.js';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const bundle = readFileSync(new URL('../../dist/package-planner.js', import.meta.url), 'utf8');
-const fx = { ...clusterFixtures(4), academy: academyPage(2, 3) };
+const fx = { ...clusterFixtures(4), academy: academyPage(2, 3), ...amFixtures() };
+
+/** Build mode (§10): the Account Manager list (X04 villages, short of iron, Active on "Classic"; 101 paused), one template, the building config. */
+function amFixtures() {
+  const row = (id, active) => `<tr class="row_a"><td><input class="am_village_edit" type="checkbox" name="villages[]" value="${id}"></td><td>Classic</td><td>0 / 50</td>
+    <td>${active ? ` Active ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=1&amp;h=x">Pause</a> )` : ` Paused ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=0&amp;h=x">Resume</a> )`}</td><td></td></tr>`;
+  const select = '<select name="template"><option value="12">Resources (System)</option><option value="40">Classic</option></select>';
+  const amVillages = `<html><body>${select}<table id="village_table"><tr><th>Village</th></tr>${[104, 204, 304, 404].map((id) => row(id, true)).join('')}${row(101, false)}</table></body></html>`;
+  const step = (b, l) => `<tr class="sortable_row" data-building="${b}"><td><span class="level_relative">+1</span> <span class="level_absolute">(Level ${l})</span></td></tr>`;
+  const amTemplate = `<html><body><input type="checkbox" name="farm_upgrade_toggle" checked><select name="population_upgrades"><option value="10" selected>10%</option></select>
+    <table>${step('main', 25)}${step('market', 20)}${step('farm', 30)}</table></body></html>`;
+  return { amVillages, amTemplate, buildinfo: readFileSync(new URL('../fixtures/package-planner/building-info.xml', import.meta.url), 'utf8') };
+}
 
 // ---- runs in the page -----------------------------------------------------------------
 function stubs(fx, scenario) {
@@ -76,7 +88,8 @@ function stubs(fx, scenario) {
       configFails -= 1;
       return { ok: false, status: 500, text: async () => '' };
     }
-    const text = url.includes('get_config') ? fx.config : url.includes('mode=prod') ? fx.prod : url.includes('mode=buildings') ? fx.buildings : url.includes('screen=snob') ? fx.academy : '';
+    const text = url.includes('get_config') ? fx.config : url.includes('get_building_info') ? fx.buildinfo
+      : url.includes('am_village&mode=queue') ? fx.amTemplate : url.includes('am_village') ? fx.amVillages : url.includes('mode=prod') ? fx.prod : url.includes('mode=buildings') ? fx.buildings : url.includes('screen=snob') ? fx.academy : '';
     return { ok: true, status: 200, text: async () => text };
   };
   // `stock`: like the game, a source's REAL stock (may be below the overview snapshot):
@@ -271,6 +284,24 @@ async function driver(scenario) {
       check('game links (Academy › Store) carry &t=', links.length >= 1 && links.every((u) => /[?&]t=1(&|$)/.test(u)), links);
       throw 'done';
     }
+    if (scenario.name === 'build-mode') {
+      const am = window.__gets.filter((u) => u.includes('am_village'));
+      check('reads the AM list (all, one page) and the one template in use, once', am.length === 2 && /am_village&group=0&page=-1/.test(am[0]) && /mode=queue&template=40/.test(am[1]), am);
+      check('reads the building config', window.__gets.some((u) => u.includes('get_building_info')), window.__gets);
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('summary counts the Account Manager villages at the target', /of 4 Account Manager villages ha(ve|s) 1:00 of building/.test(summary), summary);
+      check('cards only for active AM villages', ids().length >= 1 && ids().every((id) => /^[1-4]04$/.test(id)), ids());
+      const card = $$('.pp-card')[0];
+      check('card: covered time before → after, and the steps it pays for', /Building covered: 0:00 → \d+:\d\d/.test(card.textContent) && card.textContent.includes('pays for Farm 22'), card.textContent);
+      check('collapsed line starts with the build target', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Build 1:00 · '), $$('.pp-chipline span')[0].textContent);
+      sendButtons()[0].click();
+      await sleep(300);
+      check('one Request per card, as in package mode', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
+      $$('.pp-link').find((a) => a.textContent === 'edit').click();
+      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
+      check('settings: mode and target rows, no noble target in build mode', labels[0] === 'Plan for' && labels[1].startsWith('Building time') && !labels.some((l) => l.startsWith('Collect for')), labels);
+      throw 'done';
+    }
     if (scenario.name === 'groups') {
       const gets = window.__gets.filter((u) => u.includes('overview_villages'));
       const group = (u) => /[?&]group=(\d+)/.exec(u)?.[1];
@@ -278,7 +309,7 @@ async function driver(scenario) {
       check('every later overview read is group 0 (TW left on "all")', gets.length >= 5 && gets.slice(2).every((u) => group(u) === '0'), gets);
       check('cards with groups set', ids().length >= 3, ids());
       $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const opts = $$('.pp-settings select').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
+      const opts = $$('.pp-settings select').filter((s) => s.options[0].text === 'All').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
       check('group dropdowns: All + the groups from the overview, stored choice selected', opts.join() === 'All|Senders|Academies=5,All|Senders|Academies=6', opts);
       check('collapsed line names the groups', $$('.pp-chipline span')[0].textContent.endsWith('Senders → Academies'), $$('.pp-chipline span')[0].textContent);
       throw 'done';
@@ -457,6 +488,7 @@ const scenarios = [
   { name: 'config-cache' },
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
+  { name: 'build-mode', settings: { mode: 'build' } },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
   // 50,294 and 109,823). These stock scenarios are derived from one plan, so they plan
   // without the targets' production (#18): the send checks don't move with the solver.

@@ -30,8 +30,9 @@ import { FlowNetwork } from './solver.js';
 /** @typedef {import('./solver.js').Transport} Transport */
 /**
  * @typedef {object} BuildPlan
- * @property {{ id: number, before: number, after: number, steps: number, reached: boolean }[]} targets
- *   per AM village: covered seconds from its own stock (before) and with the plan (after)
+ * @property {{ id: number, before: number, after: number, free: number, steps: number, reached: boolean }[]} targets
+ *   per AM village: covered seconds from its own stock (before, its first `free` steps) and
+ *   with the plan (after, its first `steps` steps)
  * @property {number} reached        villages at or over the target with the plan
  * @property {number} reachedBefore  …and from their own stock alone
  * @property {Transport[]} transports
@@ -217,7 +218,7 @@ export function solveBuild(world, options = {}) {
 
   const perTarget = targets.map((v, a) => {
     const after = info[a].covered[n[a]];
-    return { id: v.id, before: info[a].covered[info[a].free], after, steps: n[a], reached: after >= T };
+    return { id: v.id, before: info[a].covered[info[a].free], after, free: info[a].free, steps: n[a], reached: after >= T };
   });
   return {
     targets: perTarget,

@@ -49,6 +49,8 @@ const CSS = `
 
 /** @typedef {import('../core/plan-view.js').Card} Card */
 /** @typedef {ReturnType<typeof import('../core/plan-view.js').planView>} PlanView */
+/** @typedef {ReturnType<typeof import('../core/plan-view.js').buildPlanView>} BuildPlanView */
+/** @typedef {import('../core/plan-view.js').CardBuild} CardBuild */
 
 /**
  * @typedef {{ status: 'starting' }
@@ -57,7 +59,7 @@ const CSS = `
  *   | { status: 'calculating' }
  *   | { status: 'refused', reason: string }
  *   | { status: 'error' }
- *   | { status: 'done', plan: PlanView, detail: { merchants: number, academies: number, villages: number },
+ *   | { status: 'done', mode?: 'packages' | 'build', targetSeconds?: number, plan: PlanView | BuildPlanView, detail: { merchants: number, academies?: number, managed?: number, villages: number },
  *       target: { x: number, stored: number, packages: number, missing: number } | null, warnings: string[],
  *       transports: Transport[], cost: number[], limits: { reserve: number[], keepMerchants: number },
  *       places: Map<number, { name: string, x: number, y: number, wood?: number, stone?: number, iron?: number, merchantsAvailable?: number }> }} View
@@ -273,16 +275,30 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, pos
     h('span', { className: 'pp-res', title: t(k) }, [h('span', { className: `icon header ${k}` }), fmt(amounts[i])]), ' ',
   ]);
 
-  /** @param {Card} c */
+  /** A building's name ("Farm 30"); unknown keys as they are. @param {{ building: string, level: number }} s */
+  const stepName = (s) => {
+    const name = t(`b_${s.building}`);
+    return `${name === `b_${s.building}` ? s.building : name} ${s.level}`;
+  };
+
+  /** Build mode: the steps a card's transports pay for, at most 4 named. @param {CardBuild} b */
+  const stepsLine = (b) => (b.steps.length
+    ? fill(t('cardSteps'), { steps: b.steps.slice(0, 4).map(stepName).join(', ') + (b.steps.length > 4 ? ` +${b.steps.length - 4}` : '') })
+    : '');
+
+  /** @param {Card & { build?: CardBuild }} c */
   function card(c) {
     const far = fill(t('farthest'), { name: c.farthest.name, x: c.farthest.x, y: c.farthest.y, time: hms(c.lastArrivalSeconds) });
     const planned = plannedFor(c.id);
     const chk = send.checks.get(c.id);
-    const note = send.status.get(c.id) === 'skipped' ? t('skippedNote') : chk?.mayShort ? plural(t, 'reduced', chk.mayShort) : '';
+    const reduced = c.build ? (chk?.short.length ? t('reducedBuild') : '') : chk?.mayShort ? plural(t, 'reduced', chk.mayShort) : '';
+    const note = send.status.get(c.id) === 'skipped' ? t('skippedNote') : reduced;
+    const badge = c.build ? fill(t('cardBuild'), { before: hm(c.build.before), after: hm(c.build.after) }) : plural(t, 'cardPackages', c.packages);
     return h('div', { className: greyed('pp-card', c.id), 'data-village': c.id }, [
       h('div', {}, [h('b', { text: c.name }), ' ', h('span', { className: 'pp-muted', text: `(${c.x}|${c.y})` })]),
       sendButton(c.id, t('request'), () => click(c.id, { action: 'call', target: c.id, planned, sent: chk?.transports ?? planned })),
-      h('div', {}, [h('span', { className: 'pp-badge', text: plural(t, 'cardPackages', c.packages) }), note ? h('span', { className: 'pp-short', text: ` ${note}` }) : null]),
+      h('div', {}, [h('span', { className: 'pp-badge', text: badge }), note ? h('span', { className: 'pp-short', text: ` ${note}` }) : null]),
+      c.build && c.build.steps.length ? h('div', { className: 'pp-muted', text: stepsLine(c.build) }) : null,
       h('div', { className: 'pp-muted' }, [
         ...resources(RES.map((k) => c.res[k])),
         `· ${plural(t, 'fromVillages', c.sources)} · `,
@@ -294,10 +310,12 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, pos
 
   /** @param {Extract<View, { status: 'done' }>} v */
   function planBody(v) {
-    const { summary, cards } = v.plan;
+    const { cards } = v.plan;
     // A failed card counts as sent once every one of its fallback rows was sent.
     const rowsSent = (/** @type {number} */ id) => !!send.rows.get(id)?.length && !!send.rows.get(id)?.every((r) => send.status.get(r.key) === 'sent');
     const sentCount = cards.filter((c) => send.status.get(c.id) === 'sent' || rowsSent(c.id)).length;
+    if (v.mode === 'build') return buildBody(v, /** @type {BuildPlanView} */ (v.plan), sentCount);
+    const { summary } = /** @type {PlanView} */ (v.plan);
     const g = v.target;
     const headline = [
       h('b', { text: plural(t, 'storableAfter', summary.packages) }),
@@ -322,6 +340,33 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, pos
       cards.length
         ? h('div', { className: 'pp-cards' }, pendingFirst(cards, (c) => c.id).map(card))
         : null,
+    ];
+  }
+
+  /**
+   * Build mode's summary: villages at the target (and how many were already), last arrival,
+   * detail; then the same warnings, failure box and cards.
+   * @param {Extract<View, { status: 'done' }>} v @param {BuildPlanView} p @param {number} sentCount
+   */
+  function buildBody(v, p, sentCount) {
+    const { summary, cards } = p;
+    const time = hm(v.targetSeconds ?? 3600);
+    return [
+      h('div', { className: 'pp-summary' }, [
+        h('span', {}, [
+          h('b', { text: plural(t, 'buildReached', summary.reached, { total: fmt(summary.managed), time }) }),
+          summary.reachedBefore ? fill(t('buildReachedSplit'), { now: fmt(summary.reachedBefore) }) : '',
+        ]),
+        cards.length
+          ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
+          : h('span', { text: t(summary.reached ? 'noBuildTransports' : 'noBuildSteps') }),
+        h('span', { className: 'pp-muted', text: fill(t('buildDetail'), { managed: fmt(summary.managed), villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
+      ]),
+      v.warnings.length
+        ? h('ul', { className: 'pp-warn', title: t('warnings') }, v.warnings.map((w) => h('li', { text: `⚠ ${w}` })))
+        : null,
+      failureBox(),
+      cards.length ? h('div', { className: 'pp-cards' }, pendingFirst(cards, (c) => c.id).map(card)) : null,
     ];
   }
 

@@ -7,14 +7,14 @@
 /** @typedef {[number, number, number]} Res */
 
 /** Base production per hour when the world config has none (the classic value). */
-const CLASSIC_BASE_PRODUCTION = 30;
+export const CLASSIC_BASE_PRODUCTION = 30;
 
 /**
  * Resources per hour of one mine: base × 1.163118^(level − 1) × world speed (matches the
  * game's wood_prod on a real enc1 village). Level 0 counts as level 1 (safe side).
  * @param {number} level @param {number} base @param {number} speed
  */
-const perHour = (level, base, speed) => base * 1.163118 ** (Math.max(1, level) - 1) * speed;
+export const perHour = (level, base, speed) => base * 1.163118 ** (Math.max(1, level) - 1) * speed;
 
 /**
  * @param {{

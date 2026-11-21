@@ -19,11 +19,13 @@ import { RES } from './world-config.js';
  *   senderGroup: number,               village group id, 0 = all
  *   receiverGroup: number,
  *   groups: Array<[number, string]>,   the player's groups (id, name) as last read from an overview
+ *   mode: 'packages' | 'build',        build = resources for the Account Manager's next steps (§10)
+ *   buildTargetSeconds: number,        build mode: building time each village should have covered
  * }} Settings
  */
 
 /** @returns {Settings} */
-const defaults = () => ({ maxTravelSeconds: null, reserve: [0, 0, 0], keepMerchants: 0, bufferPct: 2, countProduction: true, nobles: null, senderGroup: 0, receiverGroup: 0, groups: [] });
+const defaults = () => ({ maxTravelSeconds: null, reserve: [0, 0, 0], keepMerchants: 0, bufferPct: 2, countProduction: true, nobles: null, senderGroup: 0, receiverGroup: 0, groups: [], mode: 'packages', buildTargetSeconds: 3600 });
 
 /** A non-negative finite number, else the fallback. @param {unknown} v @param {number} fallback */
 const amount = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
@@ -52,6 +54,8 @@ function migrate(raw, base) {
     senderGroup: groupId(raw.senderGroup),
     receiverGroup: groupId(raw.receiverGroup),
     groups: Array.isArray(raw.groups) ? raw.groups.filter((g) => groupId(g?.[0]) && typeof g[1] == 'string') : [],
+    mode: raw.mode === 'build' ? 'build' : 'packages',
+    buildTargetSeconds: amount(raw.buildTargetSeconds, 0) > 0 ? raw.buildTargetSeconds : base.buildTargetSeconds,
   };
 }
 
@@ -63,6 +67,7 @@ export const settingsStore = createSettingsStore({ name: 'pp_settings', version:
  */
 export const solverOptions = (s, maxPackages = Infinity) => ({
   maxPackages,
+  targetSeconds: s.buildTargetSeconds,
   maxTravelSeconds: s.maxTravelSeconds ?? Infinity,
   reserve: /** @type {Settings['reserve']} */ ([...s.reserve]),
   keepMerchants: s.keepMerchants,
@@ -70,7 +75,7 @@ export const solverOptions = (s, maxPackages = Infinity) => ({
   countProduction: s.countProduction,
 });
 
-/** @typedef {{ maxTravel: string, wood: string, stone: string, iron: string, keepMerchants: string, bufferPct: string, countProduction: string, nobles: string, senderGroup: string, receiverGroup: string }} FormFields */
+/** @typedef {{ mode: string, buildTarget: string, maxTravel: string, wood: string, stone: string, iron: string, keepMerchants: string, bufferPct: string, countProduction: string, nobles: string, senderGroup: string, receiverGroup: string }} FormFields */
 
 /** "3:00" -> 10800 s; "" -> null; h, h:mm or h:mm:ss; anything else -> undefined. @param {string} v */
 function parseDuration(v) {
@@ -114,8 +119,9 @@ export function readForm(f, current) {
   const keepMerchants = take('keepMerchants', parseCount(f.keepMerchants.trim()), current.keepMerchants);
   const bufferPct = take('bufferPct', parsePct(f.bufferPct.trim()), current.bufferPct);
   const nobles = take('nobles', parseCount(f.nobles.trim()), current.nobles) || null;
+  const buildTargetSeconds = take('buildTarget', parseDuration(f.buildTarget.trim()) ?? undefined, current.buildTargetSeconds);
   return {
-    settings: { ...current, maxTravelSeconds, reserve: /** @type {Settings['reserve']} */ (reserve), keepMerchants, bufferPct, countProduction: !!f.countProduction, nobles, senderGroup: +f.senderGroup || 0, receiverGroup: +f.receiverGroup || 0 },
+    settings: { ...current, mode: f.mode === 'build' ? 'build' : 'packages', buildTargetSeconds, maxTravelSeconds, reserve: /** @type {Settings['reserve']} */ (reserve), keepMerchants, bufferPct, countProduction: !!f.countProduction, nobles, senderGroup: +f.senderGroup || 0, receiverGroup: +f.receiverGroup || 0 },
     invalid,
   };
 }
@@ -125,6 +131,8 @@ const duration = (s) => (s % 60 ? hms(s) : hm(s));
 
 /** @param {Settings} s @returns {FormFields} */
 export const formFields = (s) => ({
+  mode: s.mode,
+  buildTarget: duration(s.buildTargetSeconds),
   maxTravel: s.maxTravelSeconds == null ? '' : duration(s.maxTravelSeconds),
   wood: String(s.reserve[0]),
   stone: String(s.reserve[1]),
@@ -145,15 +153,17 @@ export const groupName = (s, id, t) => (id ? s.groups.find((g) => g[0] === id)?.
  * The collapsed settings line:
  * "Max 3:00 · reserve 0/0/0 · keep 0 merchants · buffer 2% · All → All" (+ " · nobles: 3",
  * + " · target production not counted" when that is off: other scripts may spend it).
+ * Build mode starts with "Build 1:00" and has no noble target.
  * @param {Settings} s @param {(key: string) => string} t
  */
 export function settingsLine(s, t) {
   const [wood, stone, iron] = s.reserve.map(fmt);
-  return [
+  const build = s.mode === 'build';
+  return (build ? [fill(t('settingBuild'), { time: duration(s.buildTargetSeconds) })] : []).concat([
     s.maxTravelSeconds == null ? t('noTravelLimit') : fill(t('settingMax'), { time: duration(s.maxTravelSeconds) }),
     fill(t('settingReserve'), { wood, stone, iron }),
     plural(t, 'settingKeep', s.keepMerchants),
     fill(t('settingBuffer'), { pct: s.bufferPct }),
     `${groupName(s, s.senderGroup, t)} → ${groupName(s, s.receiverGroup, t)}`,
-  ].concat(s.nobles ? fill(t('settingNobles'), { n: s.nobles }) : [], s.countProduction ? [] : t('settingNoProduction')).join(' · ');
+  ], s.nobles && !build ? fill(t('settingNobles'), { n: s.nobles }) : [], s.countProduction ? [] : t('settingNoProduction')).join(' · ');
 }

@@ -47,7 +47,9 @@ test('academy level 3: cost and population fit, the build time does not (known g
   assert.notEqual(buildSeconds(bi, 3, 23), seconds('7:34:58'));
 });
 
-test("farm capacity: level 29 holds 20476 (the user's village), level 30 holds 24000", () => {
+test("farm capacity: level 25 holds 10848, 29 holds 20476 (the user's villages), 30 holds 24000", () => {
+  assert.equal(farmCapacity(1), 240);
+  assert.equal(farmCapacity(25), 10848);
   assert.equal(farmCapacity(29), 20476);
   assert.equal(farmCapacity(30), 24000);
 });

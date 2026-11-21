@@ -5,8 +5,9 @@
 //
 // Verified on enc1 (speed 3.6, HQ 23) against the HQ page, to the second and the unit:
 // costs round(base × factor^(L−1)); population per level round(pop × pop_factor^(L−1))
-// (a step costs the difference); farm capacity round(240 × 1.172103^(L−1)); build time
-// below. The config's build_time already includes the world speed: never divide again.
+// (a step costs the difference); farm capacity floor(240 × 100^((L−1)/29)) (level 25 10848,
+// 29 20476, 30 24000 on real pages); build time below. The config's build_time already
+// includes the world speed: never divide again.
 
 import { parseHtml, find, childElements, textOf } from '../../shared/html.js';
 
@@ -66,5 +67,5 @@ export const stepPop = (b, level) => popAt(b, level) - popAt(b, level - 1);
 export const buildSeconds = (b, level, hq) =>
   Math.round(b.buildTime * b.buildTimeFactor ** (level - 1) * 1.05 ** -hq * (TIME_CORRECTION[level] ?? 1));
 
-/** Population a farm of level L holds. @param {number} level */
-export const farmCapacity = (level) => Math.round(240 * 1.172103 ** (level - 1));
+/** Population a farm of level L holds (240 at level 1, 24000 at 30). @param {number} level */
+export const farmCapacity = (level) => Math.floor(240 * 100 ** ((level - 1) / 29) + 1e-6);

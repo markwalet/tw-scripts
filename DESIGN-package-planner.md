@@ -491,8 +491,9 @@ template order, up to the target.
 
 **Objective (locked 2026-11-21).** Repeatedly fill the village with the **lowest covered
 time**, one step at a time (so 50 empty queues are served round-robin, one step each).
-Ties: fewest resources per build-minute gained (cheap minutes win under scarcity), then the
-shorter walk, then village id (deterministic). Stops when every village reaches the target
+Ties: fewest resources per build-minute gained (cheap minutes win under scarcity), then
+village id (deterministic; the walk is left out: it needs a flow evaluation per tie, and the
+flow already routes each step from the nearest sources). Stops when every village reaches the target
 or nothing more is feasible. Not "empty queues first, then fewest points": one big empty
 village could eat a 100k step that would run ten small queues for an hour, and points-first
 starves everyone but the smallest. Small villages already go early (their minutes are
@@ -540,10 +541,35 @@ the farm when (a) the setting is on and free population < N% of the farm's capac
 too small"; per-level population from `get_building_info` `pop`/`pop_factor`). Population
 used/max comes from the Production overview. Example, enc1 village 075 (population
 20476/20476, HQ 23, farm 29, *Classic* targets HQ 24 / farm 30): next step farm → 30, then
-HQ → 24.
+HQ → 24. Farm capacity: `floor(240 × 100^((L−1)/29))` (level 25 10848, 29 20476, 30 24000
+on real pages; the usual `240 × 1.172103^(L−1)` rounds level 25 to 10849).
+
+**Implementation (#20).** `core/building-info.js` (config + formulas), `core/parse-am.js`
+(list + template page), `core/build-chain.js` (template walk, queue, farm rule; cut at the
+target), `core/build-model.js` (overviews + AM pages → solver input), `core/build-solver.js`,
+`buildPlanView` in `core/plan-view.js`; the levels and queue come with the Buildings overview
+(`parse-buildings.js`), population with the Production overview (`order=pop`).
+- **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), K-nearest
+  pruning as §5. Each village first takes the steps its own stock pays for; then lowest
+  covered time first. A step is a demand of whole units per resource; the overshoot is
+  trimmed off the deliveries (as §5), so a partial merchant only completes a step.
+- **Production credit** per step, not per arrival: step i is due at `start_i = queue +
+  Σ earlier steps`; the village's production until then counts toward it (setting on). Safe
+  whatever the plan: a late delivery only delays the step, and production goes on. No pins,
+  no circularity (unlike §5's #18).
+- **Warehouse**: own + in-flight + deliveries ≤ storage × (1 − buffer) − production × the
+  longest candidate trip (§5's safe first step; no narrowing).
+- **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random
+  worlds (300, `build-solver.test.js`) all validate; 500 villages / 150 AM villages ≈ 20 ms.
+- Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24` (English
+  building names in the i18n table, unknown keys as they are); the reduced note has no count.
+  Smoke scenario `build-mode` in `send.smoke.mjs`.
 
 **Open:**
 - Academy build time (→3 doesn't fit the formula; rare in templates).
+- Long trips: with no max travel time set, a step can be paid by a delivery arriving hours
+  after it is due (the village waits). A default cap tied to the target may help; decide
+  after a live run.
 - Live: `group=` on `am_village`; a paused row's link (`status=0`?); the template page's
   HTML (field names and step rows seen rendered only, names from the old script); the
   template id in the dropdown.

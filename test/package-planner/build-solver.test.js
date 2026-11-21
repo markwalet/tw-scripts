@@ -66,8 +66,8 @@ test('one source covers two empty AM villages for an hour, exact amounts', () =>
   assert.equal(plan.reached, 2);
   assert.equal(plan.reachedBefore, 0);
   assert.deepEqual(plan.targets, [
-    { id: 2, before: 0, after: 3600, steps: 2, reached: true },
-    { id: 3, before: 0, after: 3600, steps: 1, reached: true },
+    { id: 2, before: 0, after: 3600, free: 0, steps: 2, reached: true },
+    { id: 3, before: 0, after: 3600, free: 0, steps: 1, reached: true },
   ]);
   assert.deepEqual(plan.transports.map((t) => [t.to, t.res, t.merchants]).sort(), [[2, [6000, 6000, 6000], 18], [3, [2000, 2500, 1500], 6]]);
 });
@@ -91,8 +91,8 @@ test('a village pays its own steps first and only exports what they leave', () =
   ] };
   const plan = solveValid(world);
   assert.deepEqual(plan.targets, [
-    { id: 1, before: 3600, after: 3600, steps: 1, reached: true },
-    { id: 2, before: 0, after: 3600, steps: 1, reached: true },
+    { id: 1, before: 3600, after: 3600, free: 1, steps: 1, reached: true },
+    { id: 2, before: 0, after: 3600, free: 0, steps: 1, reached: true },
   ]);
   assert.deepEqual(plan.transports, [{ from: 1, to: 2, res: [10000, 10000, 10000], merchants: 30, seconds: 360 }]);
 });
@@ -143,7 +143,7 @@ test('the queue counts as covered time: a long queue needs fewer steps', () => {
   ] };
   world.villages[1].build.queueSeconds = 2400;
   const plan = solveValid(world);
-  assert.deepEqual(plan.targets[0], { id: 2, before: 2400, after: 4200, steps: 1, reached: true });
+  assert.deepEqual(plan.targets[0], { id: 2, before: 2400, after: 4200, free: 0, steps: 1, reached: true });
 });
 
 test('partial merchant loads only for what the steps need; nothing dropped', () => {
