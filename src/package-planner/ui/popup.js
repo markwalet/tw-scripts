@@ -25,7 +25,7 @@ const CSS = `
 .pp-root .pp-warn{margin:6px 0;padding-left:18px;color:#7d3a00;font-size:11px}
 .pp-root .pp-link{color:#603000;font-weight:bold}
 .pp-root .pp-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:8px}
-.pp-root .pp-calc{display:flex;margin:8px 0}
+.pp-root .pp-calc{display:flex;gap:6px;margin:8px 0}
 .pp-root .pp-calc .btn{flex:1;padding:6px}
 .pp-root .pp-cards{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
 .pp-root .pp-card{background:#f4e4bc;border:1px solid #c1a264;padding:6px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
@@ -79,16 +79,16 @@ const CSS = `
  *   storeUrl: string,
  *   mobile: boolean,
  *   toast: (msg: string) => void,
- *   onCalculate: () => void,
+ *   onCalculate: (mode: 'packages' | 'build') => void,
+ *   getMode: () => 'packages' | 'build',
  *   post: (action: 'call' | 'map_send', village: number, data: Record<string, number>) => Promise<Outcome>,
  *   settingsPanel: { element: () => HTMLElement, close: () => void },
  * }} deps
  */
-export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, post, settingsPanel }) {
+export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, getMode, post, settingsPanel }) {
   injectStyle('pp-style', CSS);
   const host = h('div');
   let shown = false;
-  let calculated = false;
   /** @type {View} */
   let view = { status: 'starting' };
 
@@ -390,19 +390,19 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, pos
 
   const configurable = () => view.status !== 'refused' && view.status !== 'starting';
 
+  /** One button per mode: a click picks the mode AND plans (the last one used is highlighted). */
   function calculateButton() {
     if (!configurable()) return null;
     // Not while a request is pending: its answer belongs to the plan that sent it.
     const working = view.status === 'loading' || view.status === 'calculating' || inFlight > 0;
-    return h('div', { className: 'pp-calc' }, [
-      h('button', {
-        className: 'btn btn-confirm-yes',
-        type: 'button',
-        disabled: working ? 'disabled' : null,
-        text: t(calculated ? 'recalculate' : 'calculate'),
-        on: { click: () => { calculated = true; settingsPanel.close(); onCalculate(); } },
-      }),
-    ]);
+    const button = (/** @type {'packages' | 'build'} */ mode, /** @type {string} */ label) => h('button', {
+      className: `btn pp-calc-${mode}${mode === getMode() ? ' btn-confirm-yes' : ''}`,
+      type: 'button',
+      disabled: working ? 'disabled' : null,
+      text: t(label),
+      on: { click: () => { settingsPanel.close(); onCalculate(mode); } },
+    });
+    return h('div', { className: 'pp-calc' }, [button('packages', 'calcPackages'), button('build', 'calcBuild')]);
   }
 
   // The settings panel sits in its own slot that renders leave alone (an open settings

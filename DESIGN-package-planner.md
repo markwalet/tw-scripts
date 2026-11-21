@@ -35,7 +35,8 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 **Popup layout** (picked from the prototype, variant B; the prototype was removed in #13):
 - ~560 px wide on desktop, full width on mobile.
 - Settings collapsed into one line (`⚙ Max 3:00 · reserve 0/0/0 · keep 0 merchants · All → All`)
-  with an *edit* link that unfolds the settings table; a full-width Calculate button.
+  with an *edit* link that unfolds the settings table; full-width plan buttons (one per
+  mode since build mode, §10).
 - One **summary line**, no stat tiles: `N packages storable after everything arrives (S already now, N−S from these transports) → Academy › Store`
   (the solver total includes what the academies can store already without transports),
   `Last arrival in h:mm · k of n sent`, and the noble-target line when set.
@@ -526,8 +527,11 @@ steps don't need (using its own stock is free, so the flow prefers it anyway).
   from "today at 21:32" text. It overestimates (the first step is partly done), so a
   village gets slightly less than its target: the safe side.
 
-**Settings (decided 2026-11-21).** A `Packages | Build` switch in the same popup (same
-Calculate, cards and send flow); build target, default 1:00. *Count production until
+**Settings (decided 2026-11-21).** Same popup, cards and send flow. The Calculate button
+became **two plan buttons, *Plan noble packages* and *Plan building***: one click picks the
+mode and plans (user: the mode must not hide behind *edit*); the last one used is
+highlighted and saved (`mode`), and the collapsed line shows that mode's settings. The
+build target (default 1:00) is a row in the settings table, next to the noble target. *Count production until
 arrival* and the warehouse buffer (2%) apply as in package mode, production on by default.
 No combined "build first, then packages" mode in v1: run Build, then Packages; the first
 plan's transports are in flight for the second (§4), so nothing is sent twice.

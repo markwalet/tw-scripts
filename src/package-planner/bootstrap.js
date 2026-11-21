@@ -47,7 +47,15 @@ const popup = createPopup({
   storeUrl: tw.academyStoreUrl(),
   mobile: tw.isMobile(),
   toast: tw.toast,
-  onCalculate: () => { calculate(); },
+  onCalculate: (mode) => {
+    if (busy) return;
+    if (mode !== settings.mode) {
+      settings = { ...settings, mode };
+      saveSettings();
+    }
+    calculate();
+  },
+  getMode: () => settings.mode,
   post: tw.postMarket,
   settingsPanel: createSettingsPanel({
     t,

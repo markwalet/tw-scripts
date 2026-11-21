@@ -17,7 +17,7 @@ const packagesWith = (change) => solve(world, solverOptions({ ...settingsStore.d
 test('planner settings: the edit form reads what players type', () => {
   const current = settingsStore.defaults();
   const { settings, invalid } = readForm(
-    { mode: 'packages', buildTarget: '1:00', maxTravel: '3:00', wood: '10.000', stone: '5000', iron: '', keepMerchants: '12', bufferPct: '2,5', countProduction: '1', nobles: '', senderGroup: '0', receiverGroup: '0' },
+    { buildTarget: '1:00', maxTravel: '3:00', wood: '10.000', stone: '5000', iron: '', keepMerchants: '12', bufferPct: '2,5', countProduction: '1', nobles: '', senderGroup: '0', receiverGroup: '0' },
     current,
   );
   assert.deepEqual(invalid, []);
@@ -38,7 +38,7 @@ test('planner settings: a field that does not parse keeps its value and is repor
 test('planner settings: form fields show the current settings', () => {
   const s = { ...settingsStore.defaults(), maxTravelSeconds: 10800, reserve: [10000, 0, 500], keepMerchants: 3 };
   assert.deepEqual(formFields(s), {
-    mode: 'packages', buildTarget: '1:00', maxTravel: '3:00', wood: '10000', stone: '0', iron: '500', keepMerchants: '3', bufferPct: '2', countProduction: '1', nobles: '', senderGroup: '0', receiverGroup: '0',
+    buildTarget: '1:00', maxTravel: '3:00', wood: '10000', stone: '0', iron: '500', keepMerchants: '3', bufferPct: '2', countProduction: '1', nobles: '', senderGroup: '0', receiverGroup: '0',
   });
   assert.equal(formFields(settingsStore.defaults()).maxTravel, '');
 });
@@ -50,10 +50,10 @@ test('planner settings: the collapsed line', () => {
   assert.equal(settingsLine(s, t), 'Max 3:00 · reserve 10.000/0/500 · keep 1 merchant · buffer 2.5% · All → All');
 });
 
-test('planner settings: build mode and its target (default 1:00)', () => {
+test('planner settings: build mode (set by its plan button) and its target (default 1:00)', () => {
   const t = makeTranslator('en');
-  const current = settingsStore.defaults();
-  const { settings, invalid } = readForm({ ...formFields(current), mode: 'build', buildTarget: '1:30', nobles: '3' }, current);
+  const current = { ...settingsStore.defaults(), mode: 'build' };
+  const { settings, invalid } = readForm({ ...formFields(current), buildTarget: '1:30', nobles: '3' }, current);
   assert.deepEqual(invalid, []);
   assert.deepEqual([settings.mode, settings.buildTargetSeconds], ['build', 5400]);
   assert.equal(settingsLine(settings, t), 'Build 1:30 · No travel limit · reserve 0/0/0 · keep 0 merchants · buffer 2% · All → All', 'no noble target in build mode');

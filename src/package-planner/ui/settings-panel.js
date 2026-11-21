@@ -48,11 +48,8 @@ export function createSettingsPanel({ t, get, save }) {
     const inputs = {};
     function onChange() {
       const fields = /** @type {FormFields} */ (Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value])));
-      const before = get().mode;
       const { settings, invalid } = readForm(fields, get());
       save(settings);
-      // The mode decides which rows show (target vs noble target): redraw the table.
-      if (settings.mode !== before) return rebuild();
       line.textContent = `⚙ ${settingsLine(settings, t)}`;
       for (const [k, el] of Object.entries(inputs)) {
         const bad = invalid.includes(/** @type {keyof FormFields} */ (k));
@@ -69,18 +66,11 @@ export function createSettingsPanel({ t, get, save }) {
     /** A group dropdown: All + the groups last read from an overview. @param {'senderGroup' | 'receiverGroup'} k */
     const group = (k) => (inputs[k] = /** @type {HTMLInputElement} */ (h('select', { on: { change: onChange } },
       [[0, t('allGroups')], ...get().groups].map(([id, name]) => h('option', { value: id, text: name, selected: `${id}` === f[k] || null })))));
-    const mode = () => (inputs.mode = /** @type {HTMLInputElement} */ (h('select', { on: { change: onChange } },
-      [['packages', t('modePackages')], ['build', t('modeBuild')]].map(([v, name]) => h('option', { value: v, text: name, selected: v === f.mode || null })))));
     /** @param {'wood' | 'stone' | 'iron'} k */
     const res = (k) => [h('span', { className: `icon header ${k}`, title: t(k) }), input(k, 6)];
     const row = (/** @type {string} */ label, /** @type {Node[]} */ cells, hint = '') =>
       h('tr', {}, [h('td', { text: t(label) }), h('td', {}, cells), h('td', { className: 'pp-muted pp-hint', text: hint && t(hint) })]);
-    const build = f.mode === 'build';
-    // Hidden fields keep their value: readForm reads every field.
-    const hidden = (/** @type {keyof FormFields} */ k) => { input(k, 4); return null; };
     return h('table', { className: 'vis pp-settings' }, [
-      row('modeLabel', [mode()]),
-      build ? row('buildTargetLabel', [input('buildTarget', 6)], 'buildTargetHint') : hidden('buildTarget'),
       row('maxTravelLabel', [input('maxTravel', 6)], 'maxTravelHint'),
       row('reserveLabel', [...res('wood'), ...res('stone'), ...res('iron')], 'reserveHint'),
       row('keepMerchantsLabel', [input('keepMerchants', 4)]),
@@ -88,7 +78,8 @@ export function createSettingsPanel({ t, get, save }) {
       row('productionLabel', [check('countProduction')], 'productionHint'),
       row('senderGroupLabel', [group('senderGroup')]),
       row('receiverGroupLabel', [group('receiverGroup')], 'receiverGroupHint'),
-      build ? hidden('nobles') : row('noblesLabel', [input('nobles', 4)], 'noblesHint'),
+      row('noblesLabel', [input('nobles', 4)], 'noblesHint'),
+      row('buildTargetLabel', [input('buildTarget', 6)], 'buildTargetHint'),
     ]);
   }
 

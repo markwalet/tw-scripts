@@ -166,22 +166,22 @@ async function driver(scenario) {
     }
     if (scenario.configFails) {
       await until(() => $$('.pp-error').length);
-      check('config fetch failed: error shown with the Calculate button', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 1);
+      check('config fetch failed: error shown with the two plan buttons', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 2);
       $$('.pp-calc button')[0].click();
       await until(() => $$('.pp-card').length);
       check('Calculate retries the start and plans', $$('.pp-card').length >= 3 && window.__gets.filter((u) => u.includes('get_config')).length === 3, window.__gets);
       throw 'done';
     }
     if (scenario.twice) {
-      await until(() => $$('.pp-calc button').length === 2);
-      $$('.pp-calc button').forEach((b) => b.click());
+      await until(() => $$('.pp-calc-packages').length === 2);
+      $$('.pp-calc-packages').forEach((b) => b.click());
       await until(() => $$('.pp-cards').length === 2);
       const times = [...window.__getTimes].sort((a, b) => a - b);
       const gaps = times.slice(1).map((x, i) => x - times[i]);
       check('script run twice: still ≤ 5 requests/s (one queue for both runs)', gaps.length >= 6 && gaps.every((g) => g >= 190), gaps.map(Math.round));
       throw 'done';
     }
-    $$('.pp-calc button')[0].click();
+    $$(scenario.name === 'build-mode' ? '.pp-calc-build' : '.pp-calc-packages')[0].click();
     await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
       const cached = JSON.parse(localStorage.getItem('en1pp_config') || 'null');
@@ -299,7 +299,9 @@ async function driver(scenario) {
       check('one Request per card, as in package mode', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
       $$('.pp-link').find((a) => a.textContent === 'edit').click();
       const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
-      check('settings: mode and target rows, no noble target in build mode', labels[0] === 'Plan for' && labels[1].startsWith('Building time') && !labels.some((l) => l.startsWith('Collect for')), labels);
+      check('settings: the target row is in the table (the mode is not: it is the plan buttons)', labels.some((l) => l.startsWith('Building time')) && !labels.some((l) => /mode|plan for/i.test(l)), labels);
+      check('the button used is highlighted and remembered', $$('.pp-calc-build')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-packages')[0].classList.contains('btn-confirm-yes')
+        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'build', localStorage.getItem('en1pp_settings'));
       throw 'done';
     }
     if (scenario.name === 'groups') {
@@ -488,7 +490,7 @@ const scenarios = [
   { name: 'config-cache' },
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
-  { name: 'build-mode', settings: { mode: 'build' } },
+  { name: 'build-mode' },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
   // 50,294 and 109,823). These stock scenarios are derived from one plan, so they plan
   // without the targets' production (#18): the send checks don't move with the solver.
