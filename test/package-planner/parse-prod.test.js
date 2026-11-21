@@ -21,7 +21,15 @@ test('parseProd: reads id, name, coords, resources, warehouse and merchants per 
     storageMax: 400000,
     merchantsAvailable: 46,
     merchantsTotal: 46,
+    pop: { used: 24000, max: 24000 },
   });
+});
+
+test('parseProd: population used/max from the order=pop column; null without that column', () => {
+  assert.deepEqual(parseProd(fixture).villages[1].pop, { used: 18487, max: 24000 });
+  const noPop = parseProd(fixture.replace(/order=pop/g, 'order=xpop')).villages;
+  assert.equal(noPop.length, 5, 'rows are kept');
+  assert.equal(noPop[1].pop, null);
 });
 
 test('parseProd: a full/near-full resource (span.warn / span.warn_90, no .res) still parses', () => {
