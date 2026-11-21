@@ -552,7 +552,7 @@ function optimise(model, penalty) {
  * becomes an excess/demand pair that `resolve` re-routes, so potentials stay valid.
  * Every change is logged, so a tentative step can be rolled back cheaply.
  */
-class FlowNetwork {
+export class FlowNetwork {
   /** @param {number} nodes */
   constructor(nodes) {
     this.nodes = nodes;
