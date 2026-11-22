@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planView, hm, hms } from '../../src/package-planner/core/plan-view.js';
+import { planView, buildPlanView, hm, hms } from '../../src/package-planner/core/plan-view.js';
 
 const names = new Map([
   [1, { name: 'North', x: 500, y: 500 }],
@@ -73,4 +73,15 @@ test('hm / hms: durations the way the game shows them (h:mm cuts the seconds off
   assert.equal(hm(3600), '1:00');
   assert.equal(hm(36059), '10:00');
   assert.equal(hms(90061), '25:01:01');
+});
+
+test('buildPlanView: villages below the target counted per reason, most actionable first', () => {
+  const target = (id, why) => ({ id, before: 0, after: why ? 600 : 3600, free: 0, steps: 1, reached: !why, why });
+  const plan = {
+    targets: [target(1, null), target(2, 'done'), target(3, 'short'), target(4, 'done'), target(5, 'farm')],
+    reached: 1, reachedBefore: 0, transports: [], merchants: 0, longestSeconds: 0, resourceHours: 0,
+  };
+  const { summary } = buildPlanView(plan, new Map(), new Map());
+  assert.deepEqual(summary.below, [['short', 1], ['farm', 1], ['done', 2]]);
+  assert.equal(summary.managed, 5);
 });

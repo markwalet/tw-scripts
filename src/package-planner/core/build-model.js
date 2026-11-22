@@ -66,7 +66,7 @@ export function buildInput({ villages, buildings, am, templateIds, templates, in
     if (!v.pop) noPop += 1;
     const chain = buildChain({ levels: row.levels, queue: row.queue, pop: v.pop, storage: v.storageMax, template, info, horizonSeconds: targetSeconds });
     chains.set(v.id, { steps: chain.steps, end: chain.end });
-    sv.build = { queueSeconds: chain.queueSeconds, steps: chain.steps.map((s) => ({ cost: s.cost, seconds: s.seconds })) };
+    sv.build = { queueSeconds: chain.queueSeconds, steps: chain.steps.map((s) => ({ cost: s.cost, seconds: s.seconds })), end: chain.end };
     if (row.mines) sv.production = /** @type {Res} */ (row.mines.map((l) => perHour(l, base ?? CLASSIC_BASE_PRODUCTION, speed ?? 1)));
     return sv;
   });

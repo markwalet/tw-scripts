@@ -24,15 +24,23 @@ import { FlowNetwork } from './solver.js';
 /** @typedef {[number, number, number]} Res */
 /** @typedef {{ cost: Res, seconds: number }} BuildStep */
 /**
- * @typedef {import('./solver.js').Village & { build?: { queueSeconds: number, steps: BuildStep[] } }} BuildVillage
- *   `build`: an Account Manager village in the receiver group, its steps cut at the target
+ * @typedef {import('./solver.js').Village & { build?: { queueSeconds: number, steps: BuildStep[], end?: import('./build-chain.js').End } }} BuildVillage
+ *   `build`: an Account Manager village in the receiver group, its steps cut at the target;
+ *   `end` = why its steps stop (build-chain.js)
  */
 /** @typedef {import('./solver.js').Transport} Transport */
 /**
+ * Why a village stays below the target: its steps ran out (template done, farm at its
+ * maximum and full, a step bigger than the warehouse, a building the world doesn't have),
+ * the warehouse can't hold the next step on top of what it has (`storage` too), or the next
+ * step can't be routed (`short`: resources or merchants within the travel time).
+ * @typedef {'done' | 'farm' | 'storage' | 'unknown' | 'short'} Why
+ */
+/**
  * @typedef {object} BuildPlan
- * @property {{ id: number, before: number, after: number, free: number, steps: number, reached: boolean }[]} targets
+ * @property {{ id: number, before: number, after: number, free: number, steps: number, reached: boolean, why: Why | null }[]} targets
  *   per AM village: covered seconds from its own stock (before, its first `free` steps) and
- *   with the plan (after, its first `steps` steps)
+ *   with the plan (after, its first `steps` steps); `why` it stays below the target (null = reached)
  * @property {number} reached        villages at or over the target with the plan
  * @property {number} reachedBefore  …and from their own stock alone
  * @property {Transport[]} transports
@@ -218,7 +226,12 @@ export function solveBuild(world, options = {}) {
 
   const perTarget = targets.map((v, a) => {
     const after = info[a].covered[n[a]];
-    return { id: v.id, before: info[a].covered[info[a].free], after, free: info[a].free, steps: n[a], reached: after >= T };
+    const { b, max } = info[a];
+    /** @type {Why | null} */
+    const why = after >= T ? null
+      : n[a] >= b.steps.length ? (b.end && b.end !== 'horizon' ? b.end : 'done')
+        : n[a] >= max ? 'storage' : 'short';
+    return { id: v.id, before: info[a].covered[info[a].free], after, free: info[a].free, steps: n[a], reached: after >= T, why };
   });
   return {
     targets: perTarget,

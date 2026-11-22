@@ -56,7 +56,10 @@ test('planner settings: build mode (set by its plan button) and its target (defa
   const { settings, invalid } = readForm({ ...formFields(current), buildTarget: '1:30', nobles: '3' }, current);
   assert.deepEqual(invalid, []);
   assert.deepEqual([settings.mode, settings.buildTargetSeconds], ['build', 5400]);
-  assert.equal(settingsLine(settings, t), 'Build 1:30 · No travel limit · reserve 0/0/0 · keep 0 merchants · buffer 2% · All → All', 'no noble target in build mode');
+  assert.equal(settingsLine(settings, t), 'Build 1:30 · Max 1:30 · reserve 0/0/0 · keep 0 merchants · buffer 2% · All → All', 'no noble target; trips capped at the target');
+  assert.equal(solverOptions(settings).maxTravelSeconds, 5400, 'no max travel set: build mode caps trips at its target');
+  assert.equal(solverOptions({ ...settings, maxTravelSeconds: 7200 }).maxTravelSeconds, 7200, 'a set max travel time wins');
+  assert.equal(solverOptions({ ...settings, mode: 'packages' }).maxTravelSeconds, Infinity, 'packages: still no limit');
   assert.deepEqual(readForm({ ...formFields(current), buildTarget: '' }, current).invalid, ['buildTarget'], 'a target is required');
   assert.equal(solverOptions(settings).targetSeconds, 5400);
   assert.deepEqual([settingsStore.migrate({ mode: 'x', buildTargetSeconds: -1 }).mode, settingsStore.migrate({ buildTargetSeconds: -1 }).buildTargetSeconds], ['packages', 3600]);

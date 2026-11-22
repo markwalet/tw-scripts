@@ -360,6 +360,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
         cards.length
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.reached ? 'noBuildTransports' : 'noBuildSteps') }),
+        ...summary.below.map(([why, n]) => h('span', { className: 'pp-muted', text: plural(t, `why${why[0].toUpperCase()}${why.slice(1)}`, n, { time }) })),
         h('span', { className: 'pp-muted', text: fill(t('buildDetail'), { managed: fmt(summary.managed), villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length

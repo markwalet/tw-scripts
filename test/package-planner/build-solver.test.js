@@ -66,8 +66,8 @@ test('one source covers two empty AM villages for an hour, exact amounts', () =>
   assert.equal(plan.reached, 2);
   assert.equal(plan.reachedBefore, 0);
   assert.deepEqual(plan.targets, [
-    { id: 2, before: 0, after: 3600, free: 0, steps: 2, reached: true },
-    { id: 3, before: 0, after: 3600, free: 0, steps: 1, reached: true },
+    { id: 2, before: 0, after: 3600, free: 0, steps: 2, reached: true, why: null },
+    { id: 3, before: 0, after: 3600, free: 0, steps: 1, reached: true, why: null },
   ]);
   assert.deepEqual(plan.transports.map((t) => [t.to, t.res, t.merchants]).sort(), [[2, [6000, 6000, 6000], 18], [3, [2000, 2500, 1500], 6]]);
 });
@@ -91,8 +91,8 @@ test('a village pays its own steps first and only exports what they leave', () =
   ] };
   const plan = solveValid(world);
   assert.deepEqual(plan.targets, [
-    { id: 1, before: 3600, after: 3600, free: 1, steps: 1, reached: true },
-    { id: 2, before: 0, after: 3600, free: 0, steps: 1, reached: true },
+    { id: 1, before: 3600, after: 3600, free: 1, steps: 1, reached: true, why: null },
+    { id: 2, before: 0, after: 3600, free: 0, steps: 1, reached: true, why: null },
   ]);
   assert.deepEqual(plan.transports, [{ from: 1, to: 2, res: [10000, 10000, 10000], merchants: 30, seconds: 360 }]);
 });
@@ -143,7 +143,7 @@ test('the queue counts as covered time: a long queue needs fewer steps', () => {
   ] };
   world.villages[1].build.queueSeconds = 2400;
   const plan = solveValid(world);
-  assert.deepEqual(plan.targets[0], { id: 2, before: 2400, after: 4200, free: 0, steps: 1, reached: true });
+  assert.deepEqual(plan.targets[0], { id: 2, before: 2400, after: 4200, free: 0, steps: 1, reached: true, why: null });
 });
 
 test('partial merchant loads only for what the steps need; nothing dropped', () => {
@@ -173,6 +173,21 @@ test('ties at the same covered time: the cheaper minute first', () => {
   ] };
   const plan = solveValid(world);
   assert.deepEqual(plan.targets.map((p) => [p.id, p.steps]), [[2, 0], [3, 1]]);
+});
+
+test('why a village stays below the target: steps ran out (with the chain end), warehouse, or short', () => {
+  const step = [10000, 10000, 10000, 20];
+  const world = { villages: [
+    village(1, 500, 500, [30000, 30000, 30000]), // three steps: one each for 2, 4 and 5
+    target(2, 501, 500, [0, 0, 0], [step]), // template done after 20 min
+    target(3, 499, 500, [0, 0, 0], [step], { storage: 5000 }), // step bigger than the warehouse can take
+    target(4, 500, 501, [0, 0, 0], [step, step, step]), // gets one step, then the source is empty
+    target(5, 500, 499, [0, 0, 0], [step]),
+  ] };
+  world.villages[1].build.end = 'done';
+  world.villages[4].build.end = 'farm';
+  const plan = solveValid(world);
+  assert.deepEqual(plan.targets.map((p) => [p.id, p.steps, p.why]), [[2, 1, 'done'], [3, 0, 'storage'], [4, 1, 'short'], [5, 1, 'farm']]);
 });
 
 test('an AM village without steps (queue past the target) counts as reached', () => {

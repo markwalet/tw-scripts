@@ -98,11 +98,15 @@ export function buildPlanView(plan, places, chains) {
     const steps = (chains.get(c.id)?.steps ?? []).slice(p?.free ?? 0, p?.steps ?? 0).map(({ building, level }) => ({ building, level }));
     return { ...c, build: { before: p?.before ?? 0, after: p?.after ?? 0, steps } };
   });
+  /** Villages below the target per reason, most actionable first; reasons without villages left out. */
+  const whys = /** @type {const} */ (['short', 'storage', 'farm', 'done', 'unknown']);
+  const below = whys.map((why) => /** @type {[typeof why, number]} */ ([why, plan.targets.filter((p) => p.why === why).length])).filter(([, n]) => n > 0);
   return {
     summary: {
       reached: plan.reached,
       reachedBefore: plan.reachedBefore,
       managed: plan.targets.length,
+      below,
       lastArrivalSeconds: list.reduce((m, c) => Math.max(m, c.lastArrivalSeconds), 0),
       cards: list.length,
       sent: 0,

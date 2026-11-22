@@ -62,13 +62,20 @@ function migrate(raw, base) {
 export const settingsStore = createSettingsStore({ name: 'pp_settings', version: 1, defaults, migrate });
 
 /**
+ * Max travel time: the setting; without one, build mode caps trips at its target (a step is
+ * due within that time, a later delivery leaves the village waiting), packages have none.
+ * @param {Settings} s
+ */
+const travelCap = (s) => s.maxTravelSeconds ?? (s.mode === 'build' ? s.buildTargetSeconds : null);
+
+/**
  * The solver options these settings set (merged over the ones from the world config).
  * @param {Settings} s @param {number} [maxPackages]  noble target: packages still missing
  */
 export const solverOptions = (s, maxPackages = Infinity) => ({
   maxPackages,
   targetSeconds: s.buildTargetSeconds,
-  maxTravelSeconds: s.maxTravelSeconds ?? Infinity,
+  maxTravelSeconds: travelCap(s) ?? Infinity,
   reserve: /** @type {Settings['reserve']} */ ([...s.reserve]),
   keepMerchants: s.keepMerchants,
   bufferPct: s.bufferPct,
@@ -159,7 +166,7 @@ export function settingsLine(s, t) {
   const [wood, stone, iron] = s.reserve.map(fmt);
   const build = s.mode === 'build';
   return (build ? [fill(t('settingBuild'), { time: duration(s.buildTargetSeconds) })] : []).concat([
-    s.maxTravelSeconds == null ? t('noTravelLimit') : fill(t('settingMax'), { time: duration(s.maxTravelSeconds) }),
+    travelCap(s) == null ? t('noTravelLimit') : fill(t('settingMax'), { time: duration(/** @type {number} */ (travelCap(s))) }),
     fill(t('settingReserve'), { wood, stone, iron }),
     plural(t, 'settingKeep', s.keepMerchants),
     fill(t('settingBuffer'), { pct: s.bufferPct }),

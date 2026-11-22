@@ -568,6 +568,15 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
 - Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24` (English
   building names in the i18n table, unknown keys as they are); the reduced note has no count.
   Smoke scenario `build-mode` in `send.smoke.mjs`.
+- **Travel cap** (2026-11-22): without a max travel time set, build mode caps trips at its
+  target (a step is due within that time; a later delivery leaves the village waiting).
+  The collapsed line shows it (`Build 1:00 · Max 1:00 · …`); a set max travel time wins;
+  package mode keeps no limit.
+- **Why below the target** (2026-11-22): one summary line per reason, e.g. `6 villages
+  below 1:00: template finished`. Reasons, most actionable first: not enough resources or
+  merchants within the travel time (the next step can't be routed), the next step doesn't
+  fit the warehouse, the farm is full and at its maximum, template finished, a building the
+  world doesn't know.
 
 **Paste test (enc1, 2026-11-21):** *Plan building* planned without errors and every card
 was requested; the user reports it works. Not checked separately: the build queue read
@@ -575,9 +584,6 @@ from the Buildings overview (queue icons).
 
 **Open:**
 - Academy build time (→3 doesn't fit the formula; rare in templates).
-- Long trips: with no max travel time set, a step can be paid by a delivery arriving hours
-  after it is due (the village waits). A default cap tied to the target may help; decide
-  after a live run.
 - Live: `group=` on `am_village`; a paused row's link (`status=0`?); the template page's
   HTML (field names and step rows seen rendered only, names from the old script); the
   template id in the dropdown.
