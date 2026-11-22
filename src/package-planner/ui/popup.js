@@ -54,7 +54,7 @@ const CSS = `
 
 /**
  * @typedef {{ status: 'starting' }
- *   | { status: 'ready' }
+ *   | { status: 'ready', totals?: number[] }
  *   | { status: 'loading' }
  *   | { status: 'calculating' }
  *   | { status: 'refused', reason: string }
@@ -309,8 +309,8 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     ]);
   }
 
-  /** "Total in your villages: wood clay iron" across the villages read, with TW's icons. @param {Extract<View, { status: 'done' }>} v */
-  const totalLine = (v) => (v.totals ? h('span', { className: 'pp-muted' }, [`${t('totalResources')} `, ...resources(v.totals)]) : null);
+  /** "Total in your villages: wood clay iron" across the villages read, with TW's icons. @param {number[] | undefined} totals */
+  const totalLine = (totals) => (totals ? h('span', { className: 'pp-muted' }, [`${t('totalResources')} `, ...resources(totals)]) : null);
 
   /** @param {Extract<View, { status: 'done' }>} v */
   function planBody(v) {
@@ -335,7 +335,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
         cards.length
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.packages ? 'noTransports' : 'noPackages') }),
-        totalLine(v),
+        totalLine(v.totals),
         h('span', { className: 'pp-muted', text: fill(t('planDetail'), { ...v.detail, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
@@ -366,7 +366,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.reached ? 'noBuildTransports' : 'noBuildSteps') }),
         ...summary.below.map(([why, n]) => h('span', { className: 'pp-muted', text: plural(t, `why${why[0].toUpperCase()}${why.slice(1)}`, n, { time }) })),
-        totalLine(v),
+        totalLine(v.totals),
         h('span', { className: 'pp-muted', text: fill(t('buildDetail'), { managed: fmt(summary.managed), villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
@@ -385,7 +385,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
       case 'calculating':
         return [h('p', { text: t('calculating') })];
       case 'ready':
-        return [h('p', { className: 'pp-muted', text: t('intro') })];
+        return [h('p', { className: 'pp-muted', text: t('intro') }), view.totals ? h('p', {}, [totalLine(view.totals)]) : null];
       case 'refused':
         return [h('div', { className: 'pp-error', text: t(view.reason) })];
       case 'error':

@@ -37,6 +37,9 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 - Settings collapsed into one line (`⚙ Max 3:00 · reserve 0/0/0 · keep 0 merchants · All → All`)
   with an *edit* link that unfolds the settings table; full-width plan buttons (one per
   mode since build mode, §10).
+- **Total resources** (2026-11-22): `Total in your villages:` wood/clay/iron, on the opening
+  screen (one read of the Production overview when the popup opens, group 0; shown only
+  while no plan was asked for, a failed read shows nothing) and in every plan's summary.
 - One **summary line**, no stat tiles: `N packages storable after everything arrives (S already now, N−S from these transports) → Academy › Store`
   (the solver total includes what the academies can store already without transports),
   `Last arrival in h:mm · k of n sent`, and the noble-target line when set.

@@ -123,9 +123,28 @@ async function start() {
   }
 }
 
+/** Bumped by every Calculate: totals read for the opening screen must not replace a plan. */
+let phase = 0;
+
+/**
+ * The opening screen's total resources: one read of the Production overview (group 0, as
+ * every Calculate leaves TW). A convenience: shown only while the popup still waits for a
+ * plan button, and a failure shows nothing.
+ */
+async function showTotals() {
+  const at = phase;
+  try {
+    const prod = await loadOverview({ fetchPage: (p) => tw.fetchText(tw.overviewUrl('prod', p)), parse: prodEntries, expected: env.villages, label: 'prod' });
+    if (at === phase && config) popup.render({ status: 'ready', totals: totalsOf([...prod.byId.values()]) });
+  } catch (err) {
+    console.warn('[Noble Package Planner] totals:', err);
+  }
+}
+
 async function calculate() {
   if (busy) return;
   busy = true;
+  phase += 1;
   try {
     if (!config && !(await start())) return;
     const cfg = /** @type {NonNullable<typeof config>} */ (config); // set by start()
@@ -256,4 +275,4 @@ async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, w
 }
 
 busy = true;
-start().finally(() => { busy = false; });
+start().then((ok) => { if (ok) showTotals(); }).finally(() => { busy = false; });

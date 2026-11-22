@@ -158,6 +158,11 @@ async function driver(scenario) {
   const sendButtons = () => $$('.pp-card button.pp-send');
   try {
     await until(() => $$('.pp-calc button').length && !$$('.pp-calc button')[0].disabled);
+    if (scenario.name === 'hold-enter') {
+      // The opening screen reads the Production overview once and shows the totals.
+      await until(() => /Total in your villages:/.test(document.querySelector('.pp-root')?.textContent ?? ''));
+      check('opening screen: total resources before any plan', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(document.querySelector('.pp-root').textContent));
+    }
     if (scenario.name === 'config-cache') {
       check('valid cached config used, not fetched', !window.__gets.some((u) => u.includes('get_config')), window.__gets);
       const at = JSON.parse(localStorage.getItem('en1pp_config') || '{}').at;
@@ -306,8 +311,10 @@ async function driver(scenario) {
       throw 'done';
     }
     if (scenario.name === 'groups') {
-      const gets = window.__gets.filter((u) => u.includes('overview_villages'));
+      const all = window.__gets.filter((u) => u.includes('overview_villages'));
       const group = (u) => /[?&]group=(\d+)/.exec(u)?.[1];
+      check('the opening totals read is the Production overview of all villages', all[0].includes('mode=prod') && group(all[0]) === '0', all);
+      const gets = all.slice(1); // Calculate's reads
       check('group members read first (sender, then receiver group)', group(gets[0]) === '5' && group(gets[1]) === '6' && gets[0].includes('mode=prod'), gets);
       check('every later overview read is group 0 (TW left on "all")', gets.length >= 5 && gets.slice(2).every((u) => group(u) === '0'), gets);
       check('cards with groups set', ids().length >= 3, ids());
