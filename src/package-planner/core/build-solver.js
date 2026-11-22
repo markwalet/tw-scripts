@@ -13,11 +13,12 @@
 // queue's remaining time + the steps planned. Stops when every village reaches the target
 // (the chain is cut there) or nothing more fits.
 //
-// Production (setting): step i is due when the steps before it are done, at
-// start_i = queue + Σ earlier steps; what the village makes until then counts toward it.
-// Safe whatever the plan: a delivery arriving later only delays the step, and production
-// keeps going meanwhile. The warehouse margin uses the longest candidate trip (as §5's
-// first step). Not in v1: the travel-cap search, combined loads and local search of §5.
+// Production (setting): what the village makes until the EARLIEST moment a transport
+// could arrive (its nearest candidate sender's trip), and never past the step's start
+// (start_i = queue + Σ earlier steps), counts toward step i. Not until the step's start:
+// that left a village short until seconds before its queue ran dry, while the Account
+// Manager only queues once the resources are there (live, enc1 2026-11-22). The warehouse
+// margin uses the longest candidate trip (as §5's first step). Not in v1: the travel-cap search, combined loads and local search of §5.
 
 import { FlowNetwork } from './solver.js';
 
@@ -83,6 +84,8 @@ export function solveBuild(world, options = {}) {
   /** @type {{ s: number, a: number, d: number, seconds: number }[]} */
   const edges = [];
   const longest = targets.map(() => 0);
+  /** Per target its nearest candidate trip: production counts until then (0 = none). */
+  const shortest = targets.map(() => Infinity);
   senders.forEach((v, s) => {
     /** @type {typeof edges} */
     const list = [];
@@ -96,6 +99,7 @@ export function solveBuild(world, options = {}) {
     for (const e of list.slice(0, K)) {
       edges.push(e);
       longest[e.a] = Math.max(longest[e.a], e.seconds);
+      shortest[e.a] = Math.min(shortest[e.a], e.seconds);
     }
   });
 
@@ -106,6 +110,7 @@ export function solveBuild(world, options = {}) {
     const own = [0, 1, 2].map((k) => Math.min(t.res[k] + inflight[k], t.storage));
     const inflightHeld = own.map((x, k) => Math.max(0, x - t.res[k]));
     const prod = t.production || [0, 0, 0];
+    const until = Number.isFinite(shortest[a]) ? shortest[a] : 0;
     const limit = [0, 1, 2].map((k) => Math.floor(t.storage * (1 - o.bufferPct / 100) - (prod[k] * longest[a]) / 3600));
     /** covered[n] = queue + first n steps; fromHome[n][k] = what n steps need from stock + in-flight. */
     const covered = [b.queueSeconds];
@@ -116,7 +121,7 @@ export function solveBuild(world, options = {}) {
       const prev = fromHome[fromHome.length - 1];
       fromHome.push([0, 1, 2].map((k) => {
         cum[k] += st.cost[k];
-        const credit = o.countProduction ? Math.floor((prod[k] * start) / 3600) : 0;
+        const credit = o.countProduction ? Math.floor((prod[k] * Math.min(start, until)) / 3600) : 0;
         return Math.max(prev[k], cum[k] - credit);
       }));
       start += st.seconds;

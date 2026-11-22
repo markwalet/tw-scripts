@@ -569,10 +569,13 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   pruning as §5. Each village first takes the steps its own stock pays for; then lowest
   covered time first. A step is a demand of whole units per resource; the overshoot is
   trimmed off the deliveries (as §5), so a partial merchant only completes a step.
-- **Production credit** per step, not per arrival: step i is due at `start_i = queue +
-  Σ earlier steps`; the village's production until then counts toward it (setting on). Safe
-  whatever the plan: a late delivery only delays the step, and production goes on. No pins,
-  no circularity (unlike §5's #18).
+- **Production credit** (setting on): toward step i counts what the village makes until
+  the earliest a transport could arrive (its nearest candidate trip), never past the step's
+  start `start_i = queue + Σ earlier steps`. No pins, no circularity (unlike §5's #18).
+  First version (2026-11-21) counted until `start_i`: enc1 village 046 was 2,826 wood and
+  clay short of Stable 18 with the barracks ending in 17:51, and production would catch up
+  to the second, so it got nothing. The Account Manager only queues once the resources are
+  there, so that leaves no margin (fixed 2026-11-22).
 - **Warehouse**: own + in-flight + deliveries ≤ storage × (1 − buffer) − production × the
   longest candidate trip (§5's safe first step; no narrowing).
 - **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random

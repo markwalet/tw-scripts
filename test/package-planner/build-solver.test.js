@@ -116,14 +116,30 @@ test('merchants are a hard limit', () => {
   assert.equal(plan.targets[0].steps, 1, '9 merchants for the first step, the second needs 9 more');
 });
 
-test('production until each step is due counts (setting on), and lowers what is sent', () => {
-  // 6000/h each: the second step is due after 30 min, by then the village made 3000 of each.
+test('production counts until the nearest trip could arrive (setting on), not until the step is due', () => {
+  // 6000/h each, nearest sender 6 min away: 600 of each by then. The second step is due
+  // after 30 min, but only those 6 min count.
   const world = { villages: [
     village(1, 500, 500, [100000, 100000, 100000]),
     target(2, 501, 500, [0, 0, 0], [[3000, 3000, 3000, 30], [3000, 3000, 3000, 30]], { production: [6000, 6000, 6000] }),
   ] };
-  assert.deepEqual(solveValid(world, { countProduction: true }).transports[0].res, [3000, 3000, 3000]);
+  assert.deepEqual(solveValid(world, { countProduction: true }).transports[0].res, [5400, 5400, 5400]);
   assert.deepEqual(solveValid(world, { countProduction: false }).transports[0].res, [6000, 6000, 6000]);
+});
+
+test('a village short now gets resources even when its production would catch up before its queue ends', () => {
+  // Village 046 on enc1: queue ends in 17:51, the stable needs 2826 more wood and clay,
+  // 9600/h production makes that in time (to the second). The nearest sender is 3 min away.
+  const world = { villages: [
+    village(1, 500, 500, [100000, 100000, 100000]),
+    target(2, 500.5, 500, [10904, 13125, 45257], [[13730, 15951, 13221, 225]], { production: [9600, 9600, 9600] }),
+  ] };
+  world.villages[1].build.queueSeconds = 1071;
+  const plan = solveValid(world, { countProduction: true });
+  assert.equal(plan.targets[0].free, 0, 'not paid by its own stock');
+  assert.equal(plan.targets[0].steps, 1);
+  // 3 min of 9600/h = 480: 2346 more of wood and clay, whole loads.
+  assert.deepEqual(plan.transports[0].res, [2346, 2346, 0]);
 });
 
 test('steps that do not fit the warehouse (buffer + production margin) are not planned', () => {
