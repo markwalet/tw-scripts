@@ -6,16 +6,28 @@
 // renders as <span class="hidden">0</span>, so read the text, not visibility. The column
 // set differs per world, so we use the b_<building> class, never a column index.
 // Mines (b_wood/b_stone/b_iron) give the production rate for the warehouse margin (§5).
-// Build mode (§10) reads every b_<building> level and the queued steps: one
-// .queue_icon img per step, its file name is the building ("…/buildings/main.webp"; a
-// saved page renames duplicates "main(1).webp"). The levels shown are without the queue.
-// TODO(live): queue icons on the Buildings overview (fixture has an empty queue; markup
-// from lllll llll's balancer).
+// Build mode (§10) reads every b_<building> level and the queued steps: one .queue_icon
+// per step, its building image's file name is the building ("…/buildings/main.webp"; a
+// saved page renames duplicates "main(1).webp"), its tooltip says when that step is done
+// ("Warehouse - today at 13:09", seen on enc1). Only the tooltip's digits are read (the
+// clock time, the same in every language); the last step's is the queue's end. The levels
+// shown are without the queue.
+// TODO(live): the queue icon's HTML (markup from lllll llll's balancer + the tooltip).
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
 import { headerVillageCount, pageNumbers } from './overview.js';
 
 /** @typedef {import('../../shared/html.js').El} El */
+
+/**
+ * The last clock time in a tooltip ("Warehouse - today at 13:09" -> 47340), digits only;
+ * null when there is none.
+ * @param {string} text
+ */
+export function clockSeconds(text) {
+  const m = [...text.matchAll(/(\d{1,2}):(\d{2})(?::(\d{2}))?/g)].pop();
+  return m ? +m[1] * 3600 + +m[2] * 60 + +(m[3] ?? 0) : null;
+}
 
 /** @param {El} tr */
 function villageId(tr) {
@@ -45,11 +57,13 @@ export function parseBuildings(html) {
   const all = new Map();
   /** @type {Map<number, string[]>} village id -> queued steps (building keys, in order) */
   const queue = new Map();
+  /** @type {Map<number, number | null>} village id -> clock time the queue ends (seconds after midnight; null = unreadable) */
+  const queueEnd = new Map();
   const pages = pageNumbers(root);
   const table = find(root, is({ tag: 'table', id: 'buildings_table' }));
   if (!table) {
     warnings.push('buildings: buildings table not found');
-    return { levels, mines, all, queue, expectedCount: null, pages, warnings };
+    return { levels, mines, all, queue, queueEnd, expectedCount: null, pages, warnings };
   }
 
   const rows = findAll(table, (el) => el.tag === 'tr' && Number.isFinite(villageId(el)));
@@ -65,10 +79,16 @@ export function parseBuildings(html) {
       if (key) lv[key] = Number.isFinite(level) ? level : 0;
     }
     all.set(villageId(tr), lv);
-    queue.set(villageId(tr), findAll(tr, (e) => hasClass(e, 'queue_icon'))
-      .map((q) => find(q, (e) => e.tag === 'img')?.attrs.src ?? '')
-      .map((src) => /([a-z_]+)(?:\(\d+\))?\d*\.(?:webp|png|gif)(?:\?|$)/.exec(src)?.[1] ?? '')
-      .filter(Boolean));
+    const icons = findAll(tr, (e) => hasClass(e, 'queue_icon')).map((q) => {
+      const imgs = findAll(q, (e) => e.tag === 'img');
+      // The building's image (a cancel icon may sit next to it).
+      const img = imgs.find((e) => /\/buildings\//.test(e.attrs.src || '')) ?? imgs[0];
+      const building = /([a-z_]+)(?:\(\d+\))?\d*\.(?:webp|png|gif)(?:\?|$)/.exec(img?.attrs.src ?? '')?.[1] ?? '';
+      const tip = img?.attrs.title || img?.attrs['data-title'] || q.attrs.title || q.attrs['data-title'] || '';
+      return { building, end: clockSeconds(tip) };
+    }).filter((x) => x.building);
+    queue.set(villageId(tr), icons.map((x) => x.building));
+    queueEnd.set(villageId(tr), icons.length ? icons[icons.length - 1].end : null);
     const cell = find(tr, (e) => e.tag === 'td' && hasClass(e, 'b_snob'));
     if (!cell) {
       noAcademyCell += 1;
@@ -84,6 +104,7 @@ export function parseBuildings(html) {
     mines,
     all,
     queue,
+    queueEnd,
     expectedCount: headerVillageCount(table),
     pages,
     warnings,
@@ -91,11 +112,12 @@ export function parseBuildings(html) {
 }
 
 /**
- * @typedef {{ academy: number, mines: [number, number, number] | null, levels: Record<string, number>, queue: string[] }} BuildingsRow
+ * @typedef {{ academy: number, mines: [number, number, number] | null, levels: Record<string, number>, queue: string[], queueEnd: number | null }} BuildingsRow
+ *   queueEnd: clock time the build queue ends (seconds after midnight, server time; null = none or unreadable)
  */
 
 /** parseBuildings in the shape loadOverview() takes: academy + mine levels, every level and the queue, keyed by village id. @param {string} html */
 export function buildingsEntries(html) {
-  const { levels, mines, all, queue, ...rest } = parseBuildings(html);
-  return { ...rest, entries: [...levels.entries()].map(([id, academy]) => /** @type {[number, BuildingsRow]} */ ([id, { academy, mines: mines.get(id) || null, levels: all.get(id) ?? {}, queue: queue.get(id) ?? [] }])) };
+  const { levels, mines, all, queue, queueEnd, ...rest } = parseBuildings(html);
+  return { ...rest, entries: [...levels.entries()].map(([id, academy]) => /** @type {[number, BuildingsRow]} */ ([id, { academy, mines: mines.get(id) || null, levels: all.get(id) ?? {}, queue: queue.get(id) ?? [], queueEnd: queueEnd.get(id) ?? null }])) };
 }

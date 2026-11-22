@@ -42,15 +42,48 @@ test('farm rule (a): free population below N% builds the farm first; setting off
   assert.deepEqual(brief(buildChain({ ...base, pop, template: template(steps, { on: true, pct: 5 }) })), ['market 17']);
 });
 
-test('the queue counts: its steps raise the levels and their time comes first', () => {
+/** "11:00" or "10:30:15" -> seconds after midnight. */
+const clock = (t) => { const [h, m, sec = 0] = t.split(':').map(Number); return h * 3600 + m * 60 + sec; };
+
+test('the queue counts: its steps raise the levels, what is LEFT of it comes first', () => {
   const steps = [{ building: 'market', level: 19 }];
-  const r = buildChain({ ...base, pop: null, queue: ['market'], template: template(steps), horizonSeconds: 10 * 3600 });
+  // Market 17 (1:24:04 in full) is queued and ends at 11:00; it is 10:30:00 now.
+  const r = buildChain({ ...base, pop: null, queue: ['market'], queueEnd: clock('11:00'), now: clock('10:30:00'), template: template(steps), horizonSeconds: 10 * 3600 });
   assert.deepEqual(brief(r), ['market 18', 'market 19'], 'market 17 is queued');
-  assert.equal(r.queueSeconds, 5044, 'market 17 at HQ 23: 1:24:04');
+  assert.equal(r.queueSeconds, 1800, 'half an hour left, not the full 1:24:04');
+  assert.equal(r.queueUnknown, false);
+});
+
+test('a step ending this minute is seconds away, not tomorrow (the tooltip has whole minutes)', () => {
+  const r = buildChain({ ...base, pop: null, queue: ['market'], queueEnd: clock('11:44'), now: clock('11:44:10'), template: template([{ building: 'market', level: 18 }]) });
+  assert.equal(r.queueSeconds, 0);
+  assert.deepEqual(brief(r), ['market 18']);
+});
+
+test('past midnight, and a queue of more than a day (the computed full time tells the day)', () => {
+  const near = buildChain({ ...base, pop: null, queue: ['market'], queueEnd: clock('00:30'), now: clock('23:50:00'), template: template([]) });
+  assert.equal(near.queueSeconds, 40 * 60);
+  // Farm 29-30, warehouse 28-30 and iron mine 29-30 queued at HQ 23: about 35 h in full,
+  // so "09:00" at 08:00 is tomorrow, 25 h away (49 h would be more than the queue holds).
+  const levels = { ...LEVELS_075, farm: 28, storage: 27, iron: 28 };
+  const queue = ['farm', 'farm', 'storage', 'storage', 'storage', 'iron', 'iron'];
+  const long = buildChain({ ...base, levels, pop: null, queue, queueEnd: clock('09:00'), now: clock('08:00:00'), template: template([]) });
+  assert.equal(long.queueSeconds, 25 * 3600);
+  // Farm 29-30 alone (about 11.6 h): the same "09:00" is 1 h away.
+  const short = buildChain({ ...base, levels, pop: null, queue: ['farm', 'farm'], queueEnd: clock('09:00'), now: clock('08:00:00'), template: template([]) });
+  assert.equal(short.queueSeconds, 3600);
+});
+
+test('a queue without a readable end counts as ending now (flagged), so the village is not left short', () => {
+  const r = buildChain({ ...base, pop: null, queue: ['market'], queueEnd: null, now: clock('10:00:00'), template: template([{ building: 'market', level: 18 }]) });
+  assert.equal(r.queueSeconds, 0);
+  assert.equal(r.queueUnknown, true);
+  assert.deepEqual(brief(r), ['market 18']);
+  assert.equal(buildChain({ ...base, pop: null, queue: [], template: template([]) }).queueUnknown, false, 'no queue: nothing to read');
 });
 
 test('a queue already past the horizon needs no steps', () => {
-  const r = buildChain({ ...base, queue: ['farm'], template: template(CLASSIC) });
+  const r = buildChain({ ...base, queue: ['farm'], queueEnd: clock('13:00'), now: clock('10:00:00'), template: template(CLASSIC) });
   assert.deepEqual(r.steps, []);
   assert.equal(r.end, 'horizon');
 });

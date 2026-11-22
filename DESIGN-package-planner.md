@@ -580,7 +580,11 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
 
 **Paste test (enc1, 2026-11-21):** *Plan building* planned without errors and every card
 was requested; the user reports it works. Not checked separately: the build queue read
-from the Buildings overview (queue icons).
+from the Buildings overview (queue icons). **Second run (2026-11-22)** found two villages
+left short: one had a stale Account Manager template (fixed by refreshing it in the game,
+not a script bug); the other had a queued step with seconds left, counted as hours (the
+queue-length bug above, fixed). Reading each village's HQ for the AM's own next order was
+rejected: one request per AM village (~13 s for 65) is too slow.
 
 **Open:**
 - Academy build time (→3 doesn't fit the formula; rare in templates).

@@ -22,26 +22,40 @@ import { stepCost, stepPop, buildSeconds, farmCapacity } from './building-info.j
  * @param {{
  *   levels: Record<string, number>,          current levels (Buildings overview, queue not included)
  *   queue: string[],                         steps already in the build queue, in order
+ *   queueEnd?: number | null,                clock time the queue ends (tooltip), seconds after midnight
+ *   now?: number | null,                     server clock now, seconds after midnight
  *   pop: { used: number, max: number } | null | undefined,   population (Production overview)
  *   storage: number,                         warehouse capacity
  *   template: Template,
  *   info: BuildingInfo,
  *   horizonSeconds: number,                  stop once queue + steps reach this
  * }} v
- * @returns {{ queueSeconds: number, steps: Step[], end: End }}
+ * @returns {{ queueSeconds: number, queueUnknown: boolean, steps: Step[], end: End }}
+ *   queueUnknown: a queue whose end time couldn't be read (counted as ending now)
  */
-export function buildChain({ levels, queue, pop, storage, template, info, horizonSeconds }) {
+export function buildChain({ levels, queue, queueEnd = null, now = null, pop, storage, template, info, horizonSeconds }) {
   /** @type {Record<string, number>} */
   const lv = { ...levels };
   const hq = () => lv.main ?? 1;
-  // The queue's remaining time, computed (never parsed from "today at" text): it counts the
-  // first step in full, so it overestimates a little — the safe side (§10).
-  let queueSeconds = 0;
+  // What's left of the queue: its end clock time minus now. The computed full time of the
+  // queued steps is only an upper bound (the first step is partly done): it tells "13:09"
+  // today from tomorrow. Unreadable: the queue counts as ending now — the village then gets
+  // too much rather than nothing (§10).
+  let full = 0;
   for (const b of queue) {
     const bi = info.get(b);
     const level = (lv[b] ?? 0) + 1;
-    if (bi) queueSeconds += buildSeconds(bi, level, hq());
+    if (bi) full += buildSeconds(bi, level, hq());
     lv[b] = level;
+  }
+  let queueSeconds = 0;
+  const queueUnknown = queue.length > 0 && (queueEnd == null || now == null);
+  if (queue.length && !queueUnknown) {
+    queueSeconds = (((/** @type {number} */ (queueEnd) - /** @type {number} */ (now)) % 86400) + 86400) % 86400;
+    // Past the upper bound = it ends this minute (the tooltip has whole minutes): "11:44"
+    // at 11:44:10 is seconds away, not tomorrow.
+    if (queueSeconds > full + 60) queueSeconds = 0;
+    while (queueSeconds + 86400 <= full) queueSeconds += 86400;
   }
   /** @type {Step[]} */
   const steps = [];
@@ -62,10 +76,12 @@ export function buildChain({ levels, queue, pop, storage, template, info, horizo
     return true;
   };
 
-  if (covered >= horizonSeconds) return { queueSeconds, steps, end: 'horizon' };
+  /** @param {End} end */
+  const done = (end) => ({ queueSeconds, queueUnknown, steps, end });
+  if (covered >= horizonSeconds) return done('horizon');
   for (const row of template.steps) {
     const bi = info.get(row.building);
-    if (!bi) return { queueSeconds, steps, end: 'unknown' };
+    if (!bi) return done('unknown');
     while ((lv[row.building] ?? 0) < Math.min(row.level, bi.maxLevel)) {
       const level = (lv[row.building] ?? 0) + 1;
       const need = stepPop(bi, level);
@@ -74,16 +90,16 @@ export function buildChain({ levels, queue, pop, storage, template, info, horizo
         const low = () => template.farm.on && max - used < (template.farm.pct / 100) * max;
         while ((low() || need > max - used) && (lv.farm ?? 0) < farm.maxLevel) {
           const f = (lv.farm ?? 0) + 1;
-          if (!add('farm', farm, f)) return { queueSeconds, steps, end: 'storage' };
+          if (!add('farm', farm, f)) return done('storage');
           max += farmCapacity(f) - farmCapacity(f - 1);
-          if (covered >= horizonSeconds) return { queueSeconds, steps, end: 'horizon' };
+          if (covered >= horizonSeconds) return done('horizon');
         }
-        if (need > max - used) return { queueSeconds, steps, end: 'farm' };
+        if (need > max - used) return done('farm');
       }
-      if (!add(row.building, bi, level)) return { queueSeconds, steps, end: 'storage' };
+      if (!add(row.building, bi, level)) return done('storage');
       if (row.building === 'farm') max += farmCapacity(level) - farmCapacity(level - 1);
-      if (covered >= horizonSeconds) return { queueSeconds, steps, end: 'horizon' };
+      if (covered >= horizonSeconds) return done('horizon');
     }
   }
-  return { queueSeconds, steps, end: 'done' };
+  return done('done');
 }

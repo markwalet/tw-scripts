@@ -186,6 +186,15 @@ export function showDialog(id, host, onClose) {
 /** True on TW's mobile site. */
 export const isMobile = () => gd().device ? gd().device !== 'desktop' : !!document.getElementById('mobileHeader');
 
+/**
+ * The server clock now, seconds after midnight (TW's #serverTime "10:45:49"): build mode
+ * turns the queue's end ("today at 13:09") into time left. null when not on the page.
+ */
+export function serverClock() {
+  const m = /(\d{1,2}):(\d{2}):(\d{2})/.exec(document.getElementById('serverTime')?.textContent ?? '');
+  return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null;
+}
+
 /** Short in-game toast, if TW's UI helper exists. @param {string} msg */
 export function toast(msg) {
   if (w.UI && typeof w.UI.SuccessMessage === 'function') w.UI.SuccessMessage(msg, 1500);

@@ -227,7 +227,7 @@ async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, w
   const villages = [...prod.byId.values()];
   const input = buildInput({
     villages, buildings: buildings.byId, am: am.villages, templateIds: am.templates, templates, info: bi.info,
-    incoming: incoming.byId, senders, receivers, config: cfg, targetSeconds: s.buildTargetSeconds,
+    incoming: incoming.byId, senders, receivers, config: cfg, targetSeconds: s.buildTargetSeconds, now: tw.serverClock(),
   });
   const limits = solverOptions(s);
   const plan = solveBuild(input.world, { ...input.options, ...limits });

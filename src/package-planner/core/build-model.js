@@ -29,9 +29,10 @@ import { perHour, CLASSIC_BASE_PRODUCTION } from './model.js';
  *   receivers?: Set<number> | null,
  *   config: { speed: number | null, baseProduction?: number | null },
  *   targetSeconds: number,
+ *   now?: number | null,                       server clock, seconds after midnight (the queue's end)
  * }} input
  */
-export function buildInput({ villages, buildings, am, templateIds, templates, info, incoming, senders, receivers, config, targetSeconds }) {
+export function buildInput({ villages, buildings, am, templateIds, templates, info, incoming, senders, receivers, config, targetSeconds, now = null }) {
   /** @type {string[]} */
   const warnings = [];
   const speed = config.speed && config.speed > 0 ? config.speed : null;
@@ -44,6 +45,7 @@ export function buildInput({ villages, buildings, am, templateIds, templates, in
   const chains = new Map();
   let noBuildings = 0;
   let noPop = 0;
+  let queueUnknown = 0;
 
   const out = villages.map((v) => {
     /** @type {BuildVillage} */
@@ -64,7 +66,8 @@ export function buildInput({ villages, buildings, am, templateIds, templates, in
       return sv;
     }
     if (!v.pop) noPop += 1;
-    const chain = buildChain({ levels: row.levels, queue: row.queue, pop: v.pop, storage: v.storageMax, template, info, horizonSeconds: targetSeconds });
+    const chain = buildChain({ levels: row.levels, queue: row.queue, queueEnd: row.queueEnd, now, pop: v.pop, storage: v.storageMax, template, info, horizonSeconds: targetSeconds });
+    if (chain.queueUnknown) queueUnknown += 1;
     chains.set(v.id, { steps: chain.steps, end: chain.end });
     sv.build = { queueSeconds: chain.queueSeconds, steps: chain.steps.map((s) => ({ cost: s.cost, seconds: s.seconds })), end: chain.end };
     if (row.mines) sv.production = /** @type {Res} */ (row.mines.map((l) => perHour(l, base ?? CLASSIC_BASE_PRODUCTION, speed ?? 1)));
@@ -73,6 +76,7 @@ export function buildInput({ villages, buildings, am, templateIds, templates, in
 
   if (unknownNames.size) warnings.push(`account manager: template not found for ${[...unknownNames].map((n) => `"${n}"`).join(', ')}: those villages get nothing`);
   if (noBuildings) warnings.push(`buildings: ${noBuildings} Account Manager villages missing from the Buildings overview`);
+  if (queueUnknown) warnings.push(`buildings: build queue end not readable for ${queueUnknown} Account Manager villages, counted as ending now`);
   if (noPop) warnings.push(`prod: no population for ${noPop} Account Manager villages, their farm rule is off`);
   if (!managed.size) warnings.push('account manager: no active villages with a template');
   if (chains.size && !base) warnings.push(`config: base production not found, assumes ${CLASSIC_BASE_PRODUCTION}/hour`);
