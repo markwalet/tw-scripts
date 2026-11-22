@@ -289,6 +289,7 @@ async function driver(scenario) {
       check('reads the AM list (all, one page) and the one template in use, once', am.length === 2 && /am_village&group=0&page=-1/.test(am[0]) && /mode=queue&template=40/.test(am[1]), am);
       check('reads the building config', window.__gets.some((u) => u.includes('get_building_info')), window.__gets);
       const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('summary shows the total resources in the villages', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary), summary);
       check('summary counts the Account Manager villages at the target', /of 4 Account Manager villages ha(ve|s) 1:00 of building/.test(summary), summary);
       check('cards only for active AM villages', ids().length >= 1 && ids().every((id) => /^[1-4]04$/.test(id)), ids());
       const card = $$('.pp-card')[0];

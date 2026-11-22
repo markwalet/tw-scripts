@@ -26,6 +26,7 @@ const STRINGS = {
     noAcademyPage: 'Academy page not readable: no noble target',
     notInBuildings: '{n} villages are missing from the Buildings overview',
     lastArrival: 'Last arrival in {time} · {sent} of {total} sent',
+    totalResources: 'Total in your villages:',
     planDetail: '{merchants} merchants · {academies} academy villages · {villages} villages read',
     noTransports: 'No transports needed: your academies can store these packages right now.',
     noPackages: 'No transport can complete another package with the resources and merchants available now.',

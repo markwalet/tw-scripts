@@ -64,6 +64,12 @@ const popup = createPopup({
   }),
 });
 
+/**
+ * Wood, clay and iron at home across the villages read (the summary's total line).
+ * @param {import('./core/parse-prod.js').ProdVillage[]} villages
+ */
+const totalsOf = (villages) => RES.map((k) => villages.reduce((sum, v) => sum + v[k], 0));
+
 /** @param {unknown} err */
 function fail(err) {
   console.error('[Noble Package Planner]', err);
@@ -179,6 +185,7 @@ async function calculate() {
       cost: RES.map((k) => cfg.packageCost[k]),
       limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
       places: prod.byId,
+      totals: totalsOf(villages),
     });
   } catch (err) {
     fail(err);
@@ -244,6 +251,7 @@ async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, w
     cost: [0, 0, 0],
     limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
     places: prod.byId,
+    totals: totalsOf(villages),
   });
 }
 

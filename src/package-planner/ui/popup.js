@@ -62,7 +62,8 @@ const CSS = `
  *   | { status: 'done', mode?: 'packages' | 'build', targetSeconds?: number, plan: PlanView | BuildPlanView, detail: { merchants: number, academies?: number, managed?: number, villages: number },
  *       target: { x: number, stored: number, packages: number, missing: number } | null, warnings: string[],
  *       transports: Transport[], cost: number[], limits: { reserve: number[], keepMerchants: number },
- *       places: Map<number, { name: string, x: number, y: number, wood?: number, stone?: number, iron?: number, merchantsAvailable?: number }> }} View
+ *       places: Map<number, { name: string, x: number, y: number, wood?: number, stone?: number, iron?: number, merchantsAvailable?: number }>,
+ *       totals?: number[] }} View  totals: wood, clay, iron at home across the villages read
  */
 /** @typedef {import('../core/solver.js').Transport} Transport */
 /** @typedef {import('../core/send.js').Outcome} Outcome */
@@ -308,6 +309,9 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     ]);
   }
 
+  /** "Total in your villages: wood clay iron" across the villages read, with TW's icons. @param {Extract<View, { status: 'done' }>} v */
+  const totalLine = (v) => (v.totals ? h('span', { className: 'pp-muted' }, [`${t('totalResources')} `, ...resources(v.totals)]) : null);
+
   /** @param {Extract<View, { status: 'done' }>} v */
   function planBody(v) {
     const { cards } = v.plan;
@@ -331,6 +335,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
         cards.length
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.packages ? 'noTransports' : 'noPackages') }),
+        totalLine(v),
         h('span', { className: 'pp-muted', text: fill(t('planDetail'), { ...v.detail, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
@@ -361,6 +366,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.reached ? 'noBuildTransports' : 'noBuildSteps') }),
         ...summary.below.map(([why, n]) => h('span', { className: 'pp-muted', text: plural(t, `why${why[0].toUpperCase()}${why.slice(1)}`, n, { time }) })),
+        totalLine(v),
         h('span', { className: 'pp-muted', text: fill(t('buildDetail'), { managed: fmt(summary.managed), villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
