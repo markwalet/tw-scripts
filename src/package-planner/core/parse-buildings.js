@@ -11,8 +11,8 @@
 // saved page renames duplicates "main(1).webp"), its tooltip says when that step is done
 // ("Warehouse - today at 13:09", seen on enc1). Only the tooltip's digits are read (the
 // clock time, the same in every language); the last step's is the queue's end. The levels
-// shown are without the queue.
-// TODO(live): the queue icon's HTML (markup from lllll llll's balancer + the tooltip).
+// shown are without the queue. Verified live on enc1 (2026-11-22): every queued village's
+// end time read, no warning.
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
 import { headerVillageCount, pageNumbers } from './overview.js';

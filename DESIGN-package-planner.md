@@ -583,7 +583,8 @@ was requested; the user reports it works. Not checked separately: the build queu
 from the Buildings overview (queue icons). **Second run (2026-11-22)** found two villages
 left short: one had a stale Account Manager template (fixed by refreshing it in the game,
 not a script bug); the other had a queued step with seconds left, counted as hours (the
-queue-length bug above, fixed). Reading each village's HQ for the AM's own next order was
+queue-length bug above, fixed; the third run sent 7 more cards and read every queue's end
+time: no "not readable" warning, so the queue icons and tooltips parse live). Reading each village's HQ for the AM's own next order was
 rejected: one request per AM village (~13 s for 65) is too slow.
 
 **Open:**
