@@ -40,11 +40,33 @@ test('cost, population and build time match the real HQ page', () => {
   }
 });
 
-test('academy level 3: cost and population fit, the build time does not (known gap, §10)', () => {
+test('academy level 3: its own correction, exact at three HQ levels', () => {
   const bi = parseBuildingInfo(xml).info.get('snob');
   assert.deepEqual(stepCost(bi, 3), [60000, 100000, 40000]);
   assert.equal(stepPop(bi, 3), 16);
-  assert.notEqual(buildSeconds(bi, 3, 23), seconds('7:34:58'));
+  assert.equal(buildSeconds(bi, 3, 22), seconds('7:57:43'));
+  assert.equal(buildSeconds(bi, 3, 23), seconds('7:34:58'));
+  assert.equal(buildSeconds(bi, 3, 24), seconds('7:13:18'));
+});
+
+// The user's build-time check, 25 enc1 HQ pages (2026-11-22). The HQ level is the one the
+// step starts with: queued HQ upgrades count (those villages showed HQ 21 / 23 with 3 / 1
+// HQ levels queued). Every point below was a mismatch before (levels 1-2, academy, HQ).
+const HQ_PAGES = [
+  ['barracks', 21, 24, '1:51:16'], ['farm', 27, 24, '3:34:05'], ['garage', 11, 24, '0:53:02'],
+  ['main', 25, 24, '1:53:11'], ['market', 12, 24, '0:29:41'], ['wall', 7, 24, '0:11:09'],
+  ['garage', 4, 24, '0:04:19'], ['market', 18, 24, '1:36:31'],
+  ['hide', 2, 21, '0:00:02'], ['hide', 2, 22, '0:00:02'],
+];
+
+test('build times match the HQ pages, with queued HQ upgrades counted and levels 1-2 in seconds', () => {
+  const { info } = parseBuildingInfo(xml);
+  for (const [b, level, hq, time] of HQ_PAGES) {
+    // Within a second: the correction table has 6 digits (garage 11: 3183 s vs the game's 3182).
+    const d = buildSeconds(info.get(b), level, hq) - seconds(time);
+    assert.ok(Math.abs(d) <= 1, `${b} ${level} at HQ ${hq}: ${d} s off`);
+  }
+  assert.ok(buildSeconds(info.get('main'), 1, 1) < 10, 'level 1: seconds as well (assumed)');
 });
 
 test("farm capacity: level 25 holds 10848, 29 holds 20476 (the user's villages), 30 holds 24000", () => {

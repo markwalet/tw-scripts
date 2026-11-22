@@ -116,3 +116,9 @@ test('a building the world config does not know ends the chain', () => {
   const r = buildChain({ ...base, pop: null, template: template([{ building: 'church', level: 1 }]) });
   assert.equal(r.end, 'unknown');
 });
+
+test('an HQ upgrade in the queue speeds up the steps after it (as the game counts it)', () => {
+  // Live check: market 18 with HQ 23 and HQ 24 queued shows 1:36:31 on the HQ page (= HQ 24).
+  const r = buildChain({ ...base, levels: { ...LEVELS_075, market: 17 }, pop: null, queue: ['main'], queueEnd: clock('12:00'), now: clock('11:00:00'), template: template([{ building: 'market', level: 18 }]), horizonSeconds: 10 * 3600 });
+  assert.equal(r.steps[0].seconds, 5791);
+});

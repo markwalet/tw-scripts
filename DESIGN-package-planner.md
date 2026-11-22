@@ -520,9 +520,18 @@ steps don't need (using its own stock is free, so the flow prefers it anyway).
 - **Build time** (verified to the second on enc1, HQ 23: HQ→24 1:39:40, workshop→3 0:01:28,
   market→17 1:24:04, farm→30 6:17:56, hiding place→3 0:00:26):
   `round(build_time × 1.2^(L−1) × 1.05^(−HQ) × c[L])`, `c` = the old script's 30-entry
-  correction table (`c[1] = c[2] = 1`, `c[3] = 0.112292` … `c[30] = 1.056291`).
+  correction table (`c[3] = 0.112292` … `c[30] = 1.056291`).
   `get_building_info`'s `build_time` **already includes world speed** (main 250 = 900/3.6):
-  don't divide again. **Academy doesn't fit** (→3: 7:34:58 actual vs 2:23:01): open.
+  don't divide again. **Checked on 25 enc1 HQ pages (2026-11-22, 60 points)**, which fixed
+  three things:
+  - **HQ = the level when the step starts**: queued HQ upgrades count (9 points at "HQ 21/23"
+    matched exactly at HQ 24, with HQ 22–24 queued). The chain already did this.
+  - **Levels 1–2 build in seconds**: hiding place → 2 takes 0:00:02 (the old table had
+    `c[1] = c[2] = 1`: 3:35). Now `c[1] = c[2] = 0.0095` (from that building; level 1
+    assumed the same, short is the safe side).
+  - **Academy → 3** has its own correction **0.35722**, exact at HQ 22, 23 and 24 (7:57:43,
+    7:34:58, 7:13:18; the table's 0.112 gave 2:23:01). Academy levels 1–2 are unmeasured.
+  All 60 points now match within a second (garage → 11: 1 s, table precision).
 - **Queue finish time = computed** from the queued steps with the formula above, not parsed
   from "today at 21:32" text. It overestimates (the first step is partly done), so a
   village gets slightly less than its target: the safe side.
@@ -588,10 +597,10 @@ time: no "not readable" warning, so the queue icons and tooltips parse live). Re
 rejected: one request per AM village (~13 s for 65) is too slow.
 
 **Open:**
-- Academy build time (→3 doesn't fit the formula; rare in templates).
-- Live: `group=` on `am_village`; a paused row's link (`status=0`?); the template page's
-  HTML (field names and step rows seen rendered only, names from the old script); the
-  template id in the dropdown.
+- Live: `group=` on `am_village`; a paused row's link (`status=0`?). (The template page's
+  HTML and the dropdown's template ids were confirmed by the 2026-11-22 diagnostic:
+  `li.sortable_row[data-building]`, `.level_absolute` "(Level 10)", `farm_upgrade_toggle`
+  + `population_upgrades` value 10 selected, template id 6051 read and fetched.)
 
 ## User test checkpoints (non-blocking)
 
