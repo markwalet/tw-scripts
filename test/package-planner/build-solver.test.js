@@ -127,6 +127,17 @@ test('production counts until the nearest trip could arrive (setting on), not un
   assert.deepEqual(solveValid(world, { countProduction: false }).transports[0].res, [6000, 6000, 6000]);
 });
 
+test('a shortfall the village produces within a minute is no transport', () => {
+  // 6000/h = 100 a minute: 80 short of each is no transport, 150 short is.
+  const world = (short) => ({ villages: [
+    village(1, 500, 500, [100000, 100000, 100000]),
+    target(2, 500.1, 500, [3000 - short, 3000 - short, 3000 - short], [[3000, 3000, 3000, 30]], { production: [6000, 6000, 6000] }),
+  ] });
+  assert.equal(solveValid(world(80), { countProduction: true }).transports.length, 0);
+  assert.equal(solveValid(world(150), { countProduction: true }).transports.length, 1);
+  assert.equal(solveValid(world(80), { countProduction: false }).transports.length, 1, 'setting off: no grace');
+});
+
 test('a village short now gets resources even when its production would catch up before its queue ends', () => {
   // Village 046 on enc1: queue ends in 17:51, the stable needs 2826 more wood and clay,
   // 9600/h production makes that in time (to the second). The nearest sender is 3 min away.

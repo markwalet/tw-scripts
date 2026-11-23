@@ -575,7 +575,9 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   First version (2026-11-21) counted until `start_i`: enc1 village 046 was 2,826 wood and
   clay short of Stable 18 with the barracks ending in 17:51, and production would catch up
   to the second, so it got nothing. The Account Manager only queues once the resources are
-  there, so that leaves no margin (fixed 2026-11-22).
+  there, so that leaves no margin (fixed 2026-11-22). A shortfall the village produces
+  within a minute is no transport (re-planning right after sending left 1–4 short: the
+  production estimate's rounding; 2026-11-23).
 - **Warehouse**: own + in-flight + deliveries ≤ storage × (1 − buffer) − production × the
   longest candidate trip (§5's safe first step; no narrowing).
 - **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random

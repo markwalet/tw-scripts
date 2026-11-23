@@ -127,7 +127,10 @@ export function solveBuild(world, options = {}) {
       start += st.seconds;
       covered.push(start);
     }
-    const need = fromHome.map((h) => h.map((x, k) => Math.max(0, x - own[k])));
+    // A shortfall the village makes within a minute is no transport (re-planning right
+    // after sending left 1-4 of a resource short: rounding of the production estimate).
+    const grace = o.countProduction ? prod.map((p) => Math.floor(p / 60)) : [0, 0, 0];
+    const need = fromHome.map((h) => h.map((x, k) => (x - own[k] > grace[k] ? x - own[k] : 0)));
     // Steps that fit the warehouse (need only grows, so it's a prefix).
     let max = 0;
     while (max < b.steps.length && need[max + 1].every((x, k) => !x || own[k] + x <= Math.max(limit[k], own[k]))) max++;
