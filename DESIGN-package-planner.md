@@ -40,6 +40,10 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 - **Total resources** (2026-11-22): `Total in your villages:` wood/clay/iron, on the opening
   screen (one read of the Production overview when the popup opens, group 0; shown only
   while no plan was asked for, a failed read shows nothing) and in every plan's summary.
+  Below it (2026-11-24) `Production (estimate):` wood/clay/iron per hour, summed from the
+  mine levels (§5's production formula, world speed, base production; paladin and flag
+  bonuses not included). Opening screen: one more read, the Buildings overview, after the
+  Production overview, skipped once a plan button was clicked; plans: 0 extra requests.
 - One **summary line**, no stat tiles: `N packages storable after everything arrives (S already now, N−S from these transports) → Academy › Store`
   (the solver total includes what the academies can store already without transports),
   `Last arrival in h:mm · k of n sent`, and the noble-target line when set.

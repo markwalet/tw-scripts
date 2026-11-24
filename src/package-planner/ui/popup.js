@@ -21,6 +21,7 @@ const CSS = `
 .pp-root .pp-muted{color:#7d5a29;font-size:11px}
 .pp-root .pp-summary{background:#fff5da;border:1px solid #c1a264;padding:6px 8px;margin:8px 0;display:flex;flex-direction:column;gap:4px}
 .pp-root .pp-summary b{font-size:13px}
+.pp-root .pp-totals{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 .pp-root .pp-error{background:#f8d8d0;border:1px solid #b5482b;padding:6px 8px;margin:8px 0}
 .pp-root .pp-warn{margin:6px 0;padding-left:18px;color:#7d3a00;font-size:11px}
 .pp-root .pp-link{color:#603000;font-weight:bold}
@@ -54,7 +55,7 @@ const CSS = `
 
 /**
  * @typedef {{ status: 'starting' }
- *   | { status: 'ready', totals?: number[] }
+ *   | { status: 'ready', totals?: number[], production?: number[] }
  *   | { status: 'loading' }
  *   | { status: 'calculating' }
  *   | { status: 'refused', reason: string }
@@ -63,7 +64,8 @@ const CSS = `
  *       target: { x: number, stored: number, packages: number, missing: number } | null, warnings: string[],
  *       transports: Transport[], cost: number[], limits: { reserve: number[], keepMerchants: number },
  *       places: Map<number, { name: string, x: number, y: number, wood?: number, stone?: number, iron?: number, merchantsAvailable?: number }>,
- *       totals?: number[] }} View  totals: wood, clay, iron at home across the villages read
+ *       totals?: number[], production?: number[] }} View  totals: wood, clay, iron at home across the
+ *   villages read; production: their estimated production per hour
  */
 /** @typedef {import('../core/solver.js').Transport} Transport */
 /** @typedef {import('../core/send.js').Outcome} Outcome */
@@ -311,6 +313,10 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
 
   /** "Total in your villages: wood clay iron" across the villages read, with TW's icons. @param {number[] | undefined} totals */
   const totalLine = (totals) => (totals ? h('span', { className: 'pp-muted' }, [`${t('totalResources')} `, ...resources(totals)]) : null);
+  /** "Production (estimate): wood clay iron per hour", from the mine levels. @param {number[] | undefined} production */
+  const productionLine = (production) => (production
+    ? h('span', { className: 'pp-muted', title: t('productionTitle') }, [`${t('totalProduction')} `, ...resources(production), t('perHour')])
+    : null);
 
   /** @param {Extract<View, { status: 'done' }>} v */
   function planBody(v) {
@@ -336,6 +342,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
           ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
           : h('span', { text: t(summary.packages ? 'noTransports' : 'noPackages') }),
         totalLine(v.totals),
+        productionLine(v.production),
         h('span', { className: 'pp-muted', text: fill(t('planDetail'), { ...v.detail, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
@@ -367,6 +374,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
           : h('span', { text: t(summary.reached ? 'noBuildTransports' : 'noBuildSteps') }),
         ...summary.below.map(([why, n]) => h('span', { className: 'pp-muted', text: plural(t, `why${why[0].toUpperCase()}${why.slice(1)}`, n, { time }) })),
         totalLine(v.totals),
+        productionLine(v.production),
         h('span', { className: 'pp-muted', text: fill(t('buildDetail'), { managed: fmt(summary.managed), villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
       ]),
       v.warnings.length
@@ -385,7 +393,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
       case 'calculating':
         return [h('p', { text: t('calculating') })];
       case 'ready':
-        return [h('p', { className: 'pp-muted', text: t('intro') }), view.totals ? h('p', {}, [totalLine(view.totals)]) : null];
+        return [h('p', { className: 'pp-muted', text: t('intro') }), view.totals ? h('div', { className: 'pp-totals' }, [totalLine(view.totals), productionLine(view.production)]) : null];
       case 'refused':
         return [h('div', { className: 'pp-error', text: t(view.reason) })];
       case 'error':

@@ -14,7 +14,7 @@ import { prodEntries } from './core/parse-prod.js';
 import { buildingsEntries } from './core/parse-buildings.js';
 import { loadIncoming } from './core/parse-incoming.js';
 import { storableNow } from './core/storable.js';
-import { solverInput } from './core/model.js';
+import { solverInput, totalProduction } from './core/model.js';
 import { solve } from './core/solver.js';
 import { planView, buildPlanView } from './core/plan-view.js';
 import { settingsStore, solverOptions } from './core/settings.js';
@@ -127,15 +127,27 @@ async function start() {
 let phase = 0;
 
 /**
- * The opening screen's total resources: one read of the Production overview (group 0, as
- * every Calculate leaves TW). A convenience: shown only while the popup still waits for a
- * plan button, and a failure shows nothing.
+ * Estimated production per hour of the villages read, from their mine levels.
+ * @param {{ byId: Map<number, import('./core/parse-buildings.js').BuildingsRow> }} buildings
+ */
+const productionOf = (buildings) => totalProduction([...buildings.byId.values()].map((b) => b.mines), /** @type {NonNullable<typeof config>} */ (config));
+
+/**
+ * The opening screen's total resources and production: the Production overview, then the
+ * Buildings overview (mine levels), group 0 as every Calculate leaves TW. A convenience:
+ * shown only while the popup still waits for a plan button, each line as soon as it is
+ * read; a failure shows nothing more.
  */
 async function showTotals() {
   const at = phase;
+  const still = () => at === phase && !!config;
   try {
     const prod = await loadOverview({ fetchPage: (p) => tw.fetchText(tw.overviewUrl('prod', p)), parse: prodEntries, expected: env.villages, label: 'prod' });
-    if (at === phase && config) popup.render({ status: 'ready', totals: totalsOf([...prod.byId.values()]) });
+    const totals = totalsOf([...prod.byId.values()]);
+    if (!still()) return;
+    popup.render({ status: 'ready', totals });
+    const buildings = await loadOverview({ fetchPage: (p) => tw.fetchText(tw.overviewUrl('buildings', p)), parse: buildingsEntries, expected: env.villages, label: 'buildings' });
+    if (still()) popup.render({ status: 'ready', totals, production: productionOf(buildings) });
   } catch (err) {
     console.warn('[Noble Package Planner] totals:', err);
   }
@@ -205,6 +217,7 @@ async function calculate() {
       limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
       places: prod.byId,
       totals: totalsOf(villages),
+      production: productionOf(buildings),
     });
   } catch (err) {
     fail(err);
@@ -271,6 +284,7 @@ async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, w
     limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
     places: prod.byId,
     totals: totalsOf(villages),
+    production: productionOf(buildings),
   });
 }
 

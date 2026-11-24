@@ -162,6 +162,8 @@ async function driver(scenario) {
       // The opening screen reads the Production overview once and shows the totals.
       await until(() => /Total in your villages:/.test(document.querySelector('.pp-root')?.textContent ?? ''));
       check('opening screen: total resources before any plan', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(document.querySelector('.pp-root').textContent));
+      await until(() => /Production \(estimate\):/.test(document.querySelector('.pp-root')?.textContent ?? ''));
+      check('opening screen: estimated production per hour', /Production \(estimate\): [\d.]+ [\d.]+ [\d.]+ ?per hour/.test(document.querySelector('.pp-root').textContent), document.querySelector('.pp-root').textContent);
     }
     if (scenario.name === 'config-cache') {
       check('valid cached config used, not fetched', !window.__gets.some((u) => u.includes('get_config')), window.__gets);
@@ -295,6 +297,7 @@ async function driver(scenario) {
       check('reads the building config', window.__gets.some((u) => u.includes('get_building_info')), window.__gets);
       const summary = $$('.pp-summary')[0]?.textContent ?? '';
       check('summary shows the total resources in the villages', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary), summary);
+      check('summary shows the estimated production', /Production \(estimate\): [\d.]+ [\d.]+ [\d.]+ ?per hour/.test(summary), summary);
       check('summary counts the Account Manager villages at the target', /of 4 Account Manager villages ha(ve|s) 1:00 of building/.test(summary), summary);
       check('cards only for active AM villages', ids().length >= 1 && ids().every((id) => /^[1-4]04$/.test(id)), ids());
       const card = $$('.pp-card')[0];
@@ -314,6 +317,7 @@ async function driver(scenario) {
       const all = window.__gets.filter((u) => u.includes('overview_villages'));
       const group = (u) => /[?&]group=(\d+)/.exec(u)?.[1];
       check('the opening totals read is the Production overview of all villages', all[0].includes('mode=prod') && group(all[0]) === '0', all);
+      check('a plan clicked during the opening read skips its Buildings read (production)', !all[1].includes('mode=buildings'), all);
       const gets = all.slice(1); // Calculate's reads
       check('group members read first (sender, then receiver group)', group(gets[0]) === '5' && group(gets[1]) === '6' && gets[0].includes('mode=prod'), gets);
       check('every later overview read is group 0 (TW left on "all")', gets.length >= 5 && gets.slice(2).every((u) => group(u) === '0'), gets);

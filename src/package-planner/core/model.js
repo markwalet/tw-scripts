@@ -17,6 +17,21 @@ export const CLASSIC_BASE_PRODUCTION = 30;
 export const perHour = (level, base, speed) => base * 1.163118 ** (Math.max(1, level) - 1) * speed;
 
 /**
+ * Estimated production per hour of all villages together, from their mine levels (the
+ * Buildings overview): wood, clay, iron, rounded. Bonuses (paladin, flags) not included.
+ * @param {Iterable<[number, number, number] | null>} mines
+ * @param {{ speed: number | null, baseProduction?: number | null }} config
+ * @returns {[number, number, number]}
+ */
+export function totalProduction(mines, config) {
+  const base = config.baseProduction && config.baseProduction > 0 ? config.baseProduction : CLASSIC_BASE_PRODUCTION;
+  const speed = config.speed && config.speed > 0 ? config.speed : 1;
+  const sum = [0, 0, 0];
+  for (const m of mines) if (m) m.forEach((level, k) => { sum[k] += perHour(level, base, speed); });
+  return /** @type {[number, number, number]} */ (sum.map(Math.round));
+}
+
+/**
  * @param {{
  *   villages: ProdVillage[],
  *   academyLevels: Map<number, number>,   village id -> academy level (Buildings overview)
