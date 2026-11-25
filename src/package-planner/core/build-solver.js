@@ -17,8 +17,11 @@
 // could arrive (its nearest candidate sender's trip), and never past the step's start
 // (start_i = queue + Σ earlier steps), counts toward step i. Not until the step's start:
 // that left a village short until seconds before its queue ran dry, while the Account
-// Manager only queues once the resources are there (live, enc1 2026-11-22). The warehouse
-// margin uses the longest candidate trip (as §5's first step). Not in v1: the travel-cap search, combined loads and local search of §5.
+// Manager only queues once the resources are there (live, enc1 2026-11-22). Warehouse:
+// what a delivery brings, plus stock, in-flight and production until it arrives, fits the
+// warehouse minus the buffer; senders too far for that are closed for that target (the
+// first version used the longest candidate trip, up to the 4:00 travel cap: enc1
+// 2026-11-26, a step that fit with minutes to spare was never planned). Not in v1: the travel-cap search, combined loads and local search of §5.
 
 import { FlowNetwork } from './solver.js';
 
@@ -83,7 +86,6 @@ export function solveBuild(world, options = {}) {
   const K = senders.length * targets.length <= o.allPairsUpTo ? Infinity : o.nearestTargets;
   /** @type {{ s: number, a: number, d: number, seconds: number }[]} */
   const edges = [];
-  const longest = targets.map(() => 0);
   /** Per target its nearest candidate trip: production counts until then (0 = none). */
   const shortest = targets.map(() => Infinity);
   senders.forEach((v, s) => {
@@ -98,7 +100,6 @@ export function solveBuild(world, options = {}) {
     list.sort((p, q) => p.d - q.d);
     for (const e of list.slice(0, K)) {
       edges.push(e);
-      longest[e.a] = Math.max(longest[e.a], e.seconds);
       shortest[e.a] = Math.min(shortest[e.a], e.seconds);
     }
   });
@@ -111,7 +112,7 @@ export function solveBuild(world, options = {}) {
     const inflightHeld = own.map((x, k) => Math.max(0, x - t.res[k]));
     const prod = t.production || [0, 0, 0];
     const until = Number.isFinite(shortest[a]) ? shortest[a] : 0;
-    const limit = [0, 1, 2].map((k) => Math.floor(t.storage * (1 - o.bufferPct / 100) - (prod[k] * longest[a]) / 3600));
+    const room = Math.floor(t.storage * (1 - o.bufferPct / 100));
     /** covered[n] = queue + first n steps; fromHome[n][k] = what n steps need from stock + in-flight. */
     const covered = [b.queueSeconds];
     const fromHome = [[0, 0, 0]];
@@ -131,13 +132,30 @@ export function solveBuild(world, options = {}) {
     // after sending left 1-4 of a resource short: rounding of the production estimate).
     const grace = o.countProduction ? prod.map((p) => Math.floor(p / 60)) : [0, 0, 0];
     const need = fromHome.map((h) => h.map((x, k) => (x - own[k] > grace[k] ? x - own[k] : 0)));
-    // Steps that fit the warehouse (need only grows, so it's a prefix).
+    /**
+     * The longest trip a delivery for the first n steps may take: what it brings plus what
+     * the village holds and makes until it arrives must fit the warehouse (minus buffer).
+     * -1 = doesn't fit even arriving now.
+     * @param {number} n
+     */
+    const trip = (n) => {
+      let r = Infinity;
+      for (let k = 0; k < 3; k++) {
+        const x = need[n][k];
+        if (!x) continue;
+        const slack = room - own[k] - x;
+        if (slack < 0) return -1;
+        if (prod[k] > 0) r = Math.min(r, (slack * 3600) / prod[k]);
+      }
+      return r;
+    };
+    // Steps that fit the warehouse with its nearest sender (need only grows: a prefix).
     let max = 0;
-    while (max < b.steps.length && need[max + 1].every((x, k) => !x || own[k] + x <= Math.max(limit[k], own[k]))) max++;
+    while (max < b.steps.length && trip(max + 1) >= until) max++;
     // Steps its own stock pays for: taken first, for free.
     let free = 0;
     while (free < max && need[free + 1].every((x) => x === 0)) free++;
-    return { b, own, inflightHeld, covered, fromHome, need, max, free };
+    return { b, own, inflightHeld, covered, fromHome, need, max, free, trip };
   });
 
   const deficit = (/** @type {number} */ a, /** @type {number} */ n, /** @type {number} */ k) => Math.ceil(info[a].need[n][k] / U);
@@ -164,6 +182,9 @@ export function solveBuild(world, options = {}) {
   });
   const shipArcs = edges.map((e) => [0, 1, 2].map((k) => net.addArc(P(e.s, k), D(e.a, k), BIG, Math.round(e.d * 100))));
   net.freeze();
+  /** @type {number[][]} per target its edges (indexes), to close the ones too long for its warehouse */
+  const into = targets.map(() => /** @type {number[]} */ ([]));
+  edges.forEach((e, i) => into[e.a].push(i));
 
   // Greedy: lowest covered time first, one step at a time.
   const T = o.targetSeconds;
@@ -187,6 +208,10 @@ export function solveBuild(world, options = {}) {
     const cp = net.checkpoint();
     n[a] += 1;
     for (let k = 0; k < 3; k++) net.addDemand(D(a, k), deficit(a, n[a], k) - deficit(a, n[a] - 1, k));
+    // Warehouse margin: senders farther than its production leaves room for are closed
+    // (only ever more of them as steps are added; a rollback reopens them).
+    const r = info[a].trip(n[a]);
+    for (const i of into[a]) if (edges[i].seconds > r) for (let k = 0; k < 3; k++) net.setCap(shipArcs[i][k], 0);
     if (net.resolve()) {
       net.commit();
       if (n[a] >= info[a].max || info[a].covered[n[a]] >= T) alive[a] = false;

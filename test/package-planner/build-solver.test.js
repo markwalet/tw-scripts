@@ -46,6 +46,13 @@ function verify(world, options, plan) {
       sent.res.forEach((x, k) => { if (x > 0 && x > v.res[k] - Math.max(o.reserve[k], need[k] - got[k] - (held[k] - v.res[k]))) errors.push(`${v.id} ships too much of ${k}`); });
     }
     if (v.build && !o.countProduction) need.forEach((x, k) => { if (held[k] - (sent?.res[k] ?? 0) + got[k] < x) errors.push(`${v.id} short of ${k}`); });
+    // Warehouse: what it holds, plus the delivery, plus its production until the farthest
+    // delivery arrives, fits the warehouse minus the buffer.
+    const trip = Math.max(0, ...plan.transports.filter((t) => t.to === v.id).map((t) => t.seconds));
+    got.forEach((x, k) => {
+      const prod = v.production?.[k] ?? 0;
+      if (x > 0 && Math.min(held[k], v.storage) + x + (prod * trip) / 3600 > Math.floor(v.storage * (1 - o.bufferPct / 100)) + 1e-6) errors.push(`${v.id} overfills ${k}`);
+    });
   }
   return errors;
 }
@@ -139,6 +146,25 @@ test('a village below the target keeps what its own steps need, even the ones it
   assert.deepEqual(plan.transports.map((t) => [t.from, t.to, t.res]), [[2, 3, [5000, 0, 0]]], 'only its 6000 surplus can go: 5000 of it');
   world.villages[0].res = [20000, 0, 0];
   assert.equal(solveValid(world).transports.length, 0, 'no surplus: nothing leaves');
+});
+
+test('warehouse margin: a far sender does not block a step a near one can bring in time', () => {
+  // Warehouse 30000, no buffer; the step needs 25000 wood, 20000 at home; 3600/h wood.
+  // Room for 5000 s of production: the 1-field sender (360 s) may bring it, the 20-field
+  // one (7200 s) may not. Village 173 on enc1 (2026-11-26) got nothing: the margin was the
+  // longest candidate trip.
+  const world = (near) => ({ villages: [
+    village(1, 501, 500, [near, 0, 0]),
+    village(2, 520, 500, [100000, 100000, 100000]),
+    target(3, 500, 500, [20000, 0, 0], [[25000, 0, 0, 90]], { storage: 30000, production: [3600, 0, 0] }),
+  ] });
+  const ok = solveValid(world(10000), { bufferPct: 0 });
+  assert.equal(ok.targets[0].reached, true);
+  assert.deepEqual(ok.transports.map((t) => [t.from, t.res]), [[1, [5000, 0, 0]]]);
+  const short = solveValid(world(3000), { bufferPct: 0 });
+  assert.equal(short.targets[0].reached, false, 'the near one has too little, the far one would overfill');
+  assert.equal(short.transports.length, 0);
+  assert.equal(short.targets[0].why, 'short');
 });
 
 test('a shortfall the village produces within a minute is no transport', () => {

@@ -597,8 +597,14 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   there, so that leaves no margin (fixed 2026-11-22). A shortfall the village produces
   within a minute is no transport (re-planning right after sending left 1–4 short: the
   production estimate's rounding; 2026-11-23).
-- **Warehouse**: own + in-flight + deliveries ≤ storage × (1 − buffer) − production × the
-  longest candidate trip (§5's safe first step; no narrowing).
+- **Warehouse**: own + in-flight + deliveries + production until the delivery arrives ≤
+  storage × (1 − buffer). Per step count the longest trip that still fits follows from that.
+  Senders farther away are closed for that village (`setCap` 0 on its ship arcs, reopened
+  on rollback). A step fits when its nearest sender is close enough. The first version
+  used the longest candidate trip of any sender, up to the 4:00 travel cap. On enc1
+  (2026-11-26) that kept village 173's Clay pit 26 out of the plan (needs 25,586 wood,
+  warehouse 27,266) although senders minutes away could bring it. The random-world check
+  validates the warehouse with the farthest delivery actually planned.
 - **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random
   worlds (300, `build-solver.test.js`) all validate; 500 villages / 150 AM villages ≈ 20 ms.
 - Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24` (English
