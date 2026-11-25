@@ -570,7 +570,11 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
 `buildPlanView` in `core/plan-view.js`; the levels and queue come with the Buildings overview
 (`parse-buildings.js`), population with the Production overview (`order=pop`).
 - **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), K-nearest
-  pruning as §5. Each village first takes the steps its own stock pays for; then lowest
+  pruning as §5. An AM village in the receiver group ships only its surplus beyond ALL its
+  steps up to the target (those that fit its warehouse), planned or not. The first version
+  kept only the planned steps' share, so on enc1 (2026-11-25, All → Unfinished Clay)
+  receivers short of clay shipped their wood and iron out while below 4:00.
+  Each village first takes the steps its own stock pays for; then lowest
   covered time first. A step is a demand of whole units per resource; the overshoot is
   trimmed off the deliveries (as §5), so a partial merchant only completes a step.
 - **Production credit** (setting on): toward step i counts what the village makes until

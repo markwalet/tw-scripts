@@ -127,6 +127,20 @@ test('production counts until the nearest trip could arrive (setting on), not un
   assert.deepEqual(solveValid(world, { countProduction: false }).transports[0].res, [6000, 6000, 6000]);
 });
 
+test('a village below the target keeps what its own steps need, even the ones it cannot pay yet', () => {
+  // 2 is short of clay (no clay anywhere): its wood stays home for its own step, so 3 gets
+  // nothing from it. Its surplus beyond that step may go.
+  const world = { villages: [
+    target(2, 500, 500, [26000, 0, 0], [[20000, 20000, 0, 90]], { merchants: 100 }),
+    target(3, 501, 500, [0, 0, 0], [[5000, 0, 0, 90]]),
+  ] };
+  const plan = solveValid(world);
+  assert.equal(plan.targets.find((p) => p.id === 2).why, 'short');
+  assert.deepEqual(plan.transports.map((t) => [t.from, t.to, t.res]), [[2, 3, [5000, 0, 0]]], 'only its 6000 surplus can go: 5000 of it');
+  world.villages[0].res = [20000, 0, 0];
+  assert.equal(solveValid(world).transports.length, 0, 'no surplus: nothing leaves');
+});
+
 test('a shortfall the village produces within a minute is no transport', () => {
   // 6000/h = 100 a minute: 80 short of each is no transport, 150 short is.
   const world = (short) => ({ villages: [

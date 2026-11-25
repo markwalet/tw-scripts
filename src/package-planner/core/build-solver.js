@@ -142,10 +142,15 @@ export function solveBuild(world, options = {}) {
 
   const deficit = (/** @type {number} */ a, /** @type {number} */ n, /** @type {number} */ k) => Math.ceil(info[a].need[n][k] / U);
   const n = info.map((x) => x.free);
-  /** Whole units a village may ship of resource k; a target keeps what its own n steps need. */
+  /**
+   * Whole units a village may ship of resource k. A target keeps what ALL its own steps up
+   * to the target need (those that fit its warehouse), planned or not: a village below the
+   * target never gives away what it needs itself (live, enc1 2026-11-25: receivers short of
+   * clay shipped their wood and iron out). Only its surplus beyond that is shipped.
+   */
   const exportable = (/** @type {BuildVillage} */ v, /** @type {number} */ k) => {
     const a = tIndex.get(v);
-    const keep = a === undefined ? o.reserve[k] : Math.max(o.reserve[k], info[a].fromHome[n[a]][k] - info[a].inflightHeld[k]);
+    const keep = a === undefined ? o.reserve[k] : Math.max(o.reserve[k], info[a].fromHome[info[a].max][k] - info[a].inflightHeld[k]);
     return Math.floor(Math.max(0, v.res[k] - keep) / U);
   };
 
@@ -153,13 +158,9 @@ export function solveBuild(world, options = {}) {
   const P = (/** @type {number} */ s, /** @type {number} */ k) => 1 + senders.length + 3 * s + k;
   const D = (/** @type {number} */ a, /** @type {number} */ k) => 1 + 4 * senders.length + 3 * a + k;
   const net = new FlowNetwork(1 + 4 * senders.length + 3 * targets.length);
-  /** @type {Map<number, number[]>} target index -> its own export arcs */
-  const exportArcs = new Map();
   senders.forEach((v, s) => {
     net.addArc(0, V(s), v.merchants - o.keepMerchants, 0);
-    const arcs = [0, 1, 2].map((k) => net.addArc(V(s), P(s, k), exportable(v, k), 0));
-    const a = tIndex.get(v);
-    if (a !== undefined) exportArcs.set(a, arcs);
+    for (let k = 0; k < 3; k++) net.addArc(V(s), P(s, k), exportable(v, k), 0);
   });
   const shipArcs = edges.map((e) => [0, 1, 2].map((k) => net.addArc(P(e.s, k), D(e.a, k), BIG, Math.round(e.d * 100))));
   net.freeze();
@@ -185,11 +186,7 @@ export function solveBuild(world, options = {}) {
     const a = best;
     const cp = net.checkpoint();
     n[a] += 1;
-    for (let k = 0; k < 3; k++) {
-      net.addDemand(D(a, k), deficit(a, n[a], k) - deficit(a, n[a] - 1, k));
-      const ex = exportArcs.get(a);
-      if (ex) net.setCap(ex[k], exportable(targets[a], k));
-    }
+    for (let k = 0; k < 3; k++) net.addDemand(D(a, k), deficit(a, n[a], k) - deficit(a, n[a] - 1, k));
     if (net.resolve()) {
       net.commit();
       if (n[a] >= info[a].max || info[a].covered[n[a]] >= T) alive[a] = false;
