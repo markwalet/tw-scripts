@@ -99,8 +99,24 @@ test('HQ steps speed up the steps after them', () => {
   assert.equal(r.steps[1].seconds, Math.round(750 * 1.2 ** 10 * 1.05 ** -11 * 0.994718));
 });
 
-test('a step costing more than the warehouse holds ends the chain', () => {
-  // HQ 24 needs at most 21371: fits; farm 30 needs 90692 wood: no.
+test('warehouse rule: a step costing more than the warehouse holds gets warehouse upgrades first', () => {
+  // Warehouse 20 holds 50675; farm 30 needs 90692 / 125517 / 48331: warehouse 21 to 25
+  // (142373) first, as the Account Manager does.
+  const levels = { ...LEVELS_075, storage: 20 };
+  const r = buildChain({ ...base, levels, pop: null, storage: 50675, template: template([{ building: 'farm', level: 30 }]), horizonSeconds: 100 * 3600 });
+  assert.deepEqual(brief(r), ['storage 21', 'storage 22', 'storage 23', 'storage 24', 'storage 25', 'farm 30']);
+  assert.equal(r.end, 'done');
+});
+
+test('warehouse rule: a queued warehouse level raises what it holds', () => {
+  const levels = { ...LEVELS_075, storage: 24 };
+  const r = buildChain({ ...base, levels, queue: ['storage'], queueEnd: 3600, now: 0, pop: null, storage: 115798, template: template([{ building: 'farm', level: 30 }]), horizonSeconds: 100 * 3600 });
+  assert.deepEqual(brief(r), ['farm 30'], 'warehouse 25 in the queue holds 142373');
+});
+
+test('a step costing more than the warehouse at its maximum holds ends the chain', () => {
+  // HQ 24 needs at most 21371: fits; farm 30 needs 125517 clay: no, and the warehouse is
+  // already at 30 in these levels (the rule can't help).
   const r = buildChain({ ...base, pop: null, storage: 50000, template: template(CLASSIC), horizonSeconds: 10 * 3600 });
   assert.deepEqual(brief(r), ['main 24']);
   assert.equal(r.end, 'storage');

@@ -78,5 +78,12 @@ export const stepPop = (b, level) => popAt(b, level) - popAt(b, level - 1);
 export const buildSeconds = (b, level, hq) =>
   Math.round(b.buildTime * b.buildTimeFactor ** (level - 1) * 1.05 ** -hq * (b.timeCorrection?.[level] ?? TIME_CORRECTION[level] ?? 1));
 
+/**
+ * What a warehouse of level L holds per resource (1000 at level 1, 400000 at 30; matches
+ * enc1's Production overview at levels 22, 24, 25, 26, 27 and 30).
+ * @param {number} level
+ */
+export const storageCapacity = (level) => Math.round(1000 * 1.2294934 ** (level - 1));
+
 /** Population a farm of level L holds (240 at level 1, 24000 at 30). @param {number} level */
 export const farmCapacity = (level) => Math.floor(240 * 100 ** ((level - 1) / 29) + 1e-6);

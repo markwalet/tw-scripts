@@ -8,9 +8,12 @@
 // template's N%, or when the step needs more population than is free). The walk stops at
 // the horizon (queue + steps reach it), when the template is done, or at a step the
 // village can't take: the farm at its maximum and too small, a step costing more than the
-// warehouse holds, or a building the world config doesn't know.
+// warehouse at its maximum holds, or a building the world config doesn't know.
+// The warehouse rule (as the AM does, like the farm): a step costing more than the
+// warehouse holds gets warehouse upgrades first, until it fits. Queued and planned
+// warehouse levels raise what it holds for the steps after them.
 
-import { stepCost, stepPop, buildSeconds, farmCapacity } from './building-info.js';
+import { stepCost, stepPop, buildSeconds, farmCapacity, storageCapacity } from './building-info.js';
 
 /** @typedef {import('./building-info.js').BuildingInfo} BuildingInfo */
 /** @typedef {import('./building-info.js').Res} Res */
@@ -47,6 +50,7 @@ export function buildChain({ levels, queue, queueEnd = null, now = null, pop, st
     const level = (lv[b] ?? 0) + 1;
     if (bi) full += buildSeconds(bi, level, hq());
     lv[b] = level;
+    if (b === 'storage') storage = Math.max(storage, storageCapacity(level));
   }
   let queueSeconds = 0;
   const queueUnknown = queue.length > 0 && (queueEnd == null || now == null);
@@ -64,6 +68,8 @@ export function buildChain({ levels, queue, queueEnd = null, now = null, pop, st
   let max = pop?.max ?? 0;
   const farm = info.get('farm');
 
+  const warehouse = info.get('storage');
+
   /** Add the step to `level` of `b`; false when it doesn't fit the warehouse. @param {string} b @param {import('./building-info.js').Building} bi @param {number} level */
   const add = (b, bi, level) => {
     const cost = stepCost(bi, level);
@@ -73,7 +79,22 @@ export function buildChain({ levels, queue, queueEnd = null, now = null, pop, st
     covered += seconds;
     used += stepPop(bi, level);
     lv[b] = level;
+    if (b === 'storage') storage = Math.max(storage, storageCapacity(level));
     return true;
+  };
+
+  /**
+   * Warehouse rule: upgrade the warehouse until a step costing `cost` fits. null = it fits
+   * now; else why the chain ends (warehouse at its maximum, or the horizon reached).
+   * @param {Res} cost @returns {End | null}
+   */
+  const roomFor = (cost) => {
+    while (cost.some((c) => c > storage)) {
+      if (!warehouse || (lv.storage ?? 0) >= warehouse.maxLevel) return 'storage';
+      if (!add('storage', warehouse, (lv.storage ?? 0) + 1)) return 'storage';
+      if (covered >= horizonSeconds) return 'horizon';
+    }
+    return null;
   };
 
   /** @param {End} end */
@@ -90,12 +111,16 @@ export function buildChain({ levels, queue, queueEnd = null, now = null, pop, st
         const low = () => template.farm.on && max - used < (template.farm.pct / 100) * max;
         while ((low() || need > max - used) && (lv.farm ?? 0) < farm.maxLevel) {
           const f = (lv.farm ?? 0) + 1;
+          const room = roomFor(stepCost(farm, f));
+          if (room) return done(room);
           if (!add('farm', farm, f)) return done('storage');
           max += farmCapacity(f) - farmCapacity(f - 1);
           if (covered >= horizonSeconds) return done('horizon');
         }
         if (need > max - used) return done('farm');
       }
+      const room = row.building === 'storage' ? null : roomFor(stepCost(bi, level));
+      if (room) return done(room);
       if (!add(row.building, bi, level)) return done('storage');
       if (row.building === 'farm') max += farmCapacity(level) - farmCapacity(level - 1);
       if (covered >= horizonSeconds) return done('horizon');

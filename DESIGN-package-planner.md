@@ -564,6 +564,17 @@ used/max comes from the Production overview. Example, enc1 village 075 (populati
 HQ → 24. Farm capacity: `floor(240 × 100^((L−1)/29))` (level 25 10848, 29 20476, 30 24000
 on real pages; the usual `240 × 1.172103^(L−1)` rounds level 25 to 10849).
 
+**Warehouse rule (2026-11-25).** No template setting, but the Account Manager schedules
+the warehouse by itself when the next step costs more than the warehouse holds (user,
+enc1). Modelled like the farm rule: before a step (farm-rule steps too) with any resource
+over the current capacity, warehouse levels go first until it fits. The chain only ends
+(`storage`) when the warehouse is at its maximum. Queued and planned warehouse levels raise
+the capacity for the steps after them. Capacity: `round(1000 × 1.2294934^(L−1))` (levels
+22, 24, 25, 26, 27 and 30 exact against enc1's Production overview). Exact trigger
+(costs > capacity, or with a margin) not verified. Deliveries still fit the **current**
+warehouse (solver's warehouse limit): the warehouse step gets its resources now, the step
+it makes room for waits for a later run.
+
 **Implementation (#20).** `core/building-info.js` (config + formulas), `core/parse-am.js`
 (list + template page), `core/build-chain.js` (template walk, queue, farm rule; cut at the
 target), `core/build-model.js` (overviews + AM pages → solver input), `core/build-solver.js`,

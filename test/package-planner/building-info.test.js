@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseBuildingInfo, stepCost, stepPop, buildSeconds, farmCapacity } from '../../src/package-planner/core/building-info.js';
+import { parseBuildingInfo, stepCost, stepPop, buildSeconds, farmCapacity, storageCapacity } from '../../src/package-planner/core/building-info.js';
 
 const xml = readFileSync(new URL('../fixtures/package-planner/building-info.xml', import.meta.url), 'utf8');
 
@@ -74,4 +74,9 @@ test("farm capacity: level 25 holds 10848, 29 holds 20476 (the user's villages),
   assert.equal(farmCapacity(25), 10848);
   assert.equal(farmCapacity(29), 20476);
   assert.equal(farmCapacity(30), 24000);
+});
+
+test('warehouse capacity: enc1 Production overview values', () => {
+  const seen = { 1: 1000, 22: 76604, 24: 115798, 25: 142373, 26: 175047, 27: 215219, 30: 400000 };
+  for (const [level, cap] of Object.entries(seen)) assert.equal(storageCapacity(+level), cap, `level ${level}`);
 });
