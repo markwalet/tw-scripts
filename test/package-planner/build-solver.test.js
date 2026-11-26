@@ -148,6 +148,31 @@ test('a village below the target keeps what its own steps need, even the ones it
   assert.equal(solveValid(world).transports.length, 0, 'no surplus: nothing leaves');
 });
 
+test('a village waiting for its warehouse keeps what its next step needs', () => {
+  // Village 165 on enc1 (2026-11-26): warehouse 62305 with level 22 queued; Clay pit 30
+  // needs 66561 wood, more than it holds now. It got nothing (right) but shipped its own
+  // wood, clay and iron to its neighbours (wrong).
+  const world = { villages: [
+    target(165, 511, 407, [5971, 34306, 2968], [[66561, 45666, 20478, 297]], { storage: 62305, merchants: 14, production: [4464, 8171, 2837] }),
+    target(164, 510, 407, [0, 0, 0], [[20000, 20000, 20000, 300]]),
+  ] };
+  const plan = solveValid(world, { countProduction: true, bufferPct: 2 });
+  assert.equal(plan.targets.find((p) => p.id === 165).why, 'storage');
+  assert.deepEqual(plan.transports.filter((t) => t.from === 165), [], 'nothing leaves 165');
+});
+
+test('a receiver ships its surplus only when no other sender can', () => {
+  // 2 (a receiver, 1 field away) has 50000 wood beyond its own step; 1 (no receiver) is
+  // 10 fields away. 3's wood comes from 1; only when 1 has none does 2 send.
+  const world = (far) => ({ villages: [
+    village(1, 510, 500, [far, 0, 0]),
+    target(2, 501, 500, [55000, 0, 0], [[5000, 0, 0, 300]], { merchants: 100 }),
+    target(3, 500, 500, [0, 0, 0], [[8000, 0, 0, 300]]),
+  ] });
+  assert.deepEqual(solveValid(world(100000)).transports.map((t) => [t.from, t.to, t.res]), [[1, 3, [8000, 0, 0]]]);
+  assert.deepEqual(solveValid(world(0)).transports.map((t) => [t.from, t.to, t.res]), [[2, 3, [8000, 0, 0]]]);
+});
+
 test('warehouse margin: a far sender does not block a step a near one can bring in time', () => {
   // Warehouse 30000, no buffer; the step needs 25000 wood, 20000 at home; 3600/h wood.
   // Room for 5000 s of production: the 1-field sender (360 s) may bring it, the 20-field

@@ -582,9 +582,13 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
 (`parse-buildings.js`), population with the Production overview (`order=pop`).
 - **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), K-nearest
   pruning as §5. An AM village in the receiver group ships only its surplus beyond ALL its
-  steps up to the target (those that fit its warehouse), planned or not. The first version
+  steps up to the target, planned or not. The first version
   kept only the planned steps' share, so on enc1 (2026-11-25, All → Unfinished Clay)
-  receivers short of clay shipped their wood and iron out while below 4:00.
+  receivers short of clay shipped their wood and iron out while below 4:00. Steps its
+  warehouse can't hold yet count too: on 2026-11-26 village 165 (Warehouse 22 queued before
+  Clay pit 30) shipped its wood, clay and iron out while it waited. On top of that a
+  receiver's surplus is the last resort: each unit it ships costs more than the longest
+  route, so senders outside the receiver group go first.
   Each village first takes the steps its own stock pays for; then lowest
   covered time first. A step is a demand of whole units per resource; the overshoot is
   trimmed off the deliveries (as §5), so a partial merchant only completes a step.

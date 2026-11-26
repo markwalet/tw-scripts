@@ -162,13 +162,15 @@ export function solveBuild(world, options = {}) {
   const n = info.map((x) => x.free);
   /**
    * Whole units a village may ship of resource k. A target keeps what ALL its own steps up
-   * to the target need (those that fit its warehouse), planned or not: a village below the
-   * target never gives away what it needs itself (live, enc1 2026-11-25: receivers short of
-   * clay shipped their wood and iron out). Only its surplus beyond that is shipped.
+   * to the target need, planned or not, and also those its warehouse can't hold yet: a
+   * village below the target never gives away what it needs itself (live, enc1 2026-11-25:
+   * receivers short of clay shipped their wood and iron out; 2026-11-26: 165, waiting for
+   * its warehouse upgrade before Clay pit 30, shipped its wood, clay and iron out). Only its
+   * surplus beyond that is shipped.
    */
   const exportable = (/** @type {BuildVillage} */ v, /** @type {number} */ k) => {
     const a = tIndex.get(v);
-    const keep = a === undefined ? o.reserve[k] : Math.max(o.reserve[k], info[a].fromHome[info[a].max][k] - info[a].inflightHeld[k]);
+    const keep = a === undefined ? o.reserve[k] : Math.max(o.reserve[k], info[a].fromHome[info[a].b.steps.length][k] - info[a].inflightHeld[k]);
     return Math.floor(Math.max(0, v.res[k] - keep) / U);
   };
 
@@ -176,9 +178,12 @@ export function solveBuild(world, options = {}) {
   const P = (/** @type {number} */ s, /** @type {number} */ k) => 1 + senders.length + 3 * s + k;
   const D = (/** @type {number} */ a, /** @type {number} */ k) => 1 + 4 * senders.length + 3 * a + k;
   const net = new FlowNetwork(1 + 4 * senders.length + 3 * targets.length);
+  // A receiver's surplus is the last resort: every unit it ships costs more than the
+  // longest route, so any sender outside the receiver group that can deliver goes first.
+  const lastResort = 1 + Math.max(0, ...edges.map((e) => Math.round(e.d * 100)));
   senders.forEach((v, s) => {
     net.addArc(0, V(s), v.merchants - o.keepMerchants, 0);
-    for (let k = 0; k < 3; k++) net.addArc(V(s), P(s, k), exportable(v, k), 0);
+    for (let k = 0; k < 3; k++) net.addArc(V(s), P(s, k), exportable(v, k), tIndex.has(v) ? lastResort : 0);
   });
   const shipArcs = edges.map((e) => [0, 1, 2].map((k) => net.addArc(P(e.s, k), D(e.a, k), BIG, Math.round(e.d * 100))));
   net.freeze();
