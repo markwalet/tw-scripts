@@ -320,7 +320,7 @@ async function driver(scenario) {
       check('summary: when every village is full, per resource', /Every village full in: \d+:\d\d \d+:\d\d \d+:\d\d/.test(summary), summary);
       check('summary shows total resources and production', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary) && /Production \(estimate\)/.test(summary), summary);
       const card = $$('.pp-card')[0];
-      check('card: when the receiver is full, before → after', /Full in (\d+:\d\d|never) → (\d+:\d\d|never)/.test(card.textContent), card.textContent);
+      check('card: when the receiver is full after arrival', /(Full in \d+:\d\d|Never full) after arrival/.test(card.textContent), card.textContent);
       check('collapsed line starts with the next run', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Next run 2:00 · '), $$('.pp-chipline span')[0].textContent);
       sendButtons()[0].click();
       await sleep(300);

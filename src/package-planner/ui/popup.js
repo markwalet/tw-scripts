@@ -299,12 +299,12 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     const reduced = c.build ? (chk?.short.length ? t('reducedBuild') : '') : chk?.mayShort ? plural(t, 'reduced', chk.mayShort) : '';
     const note = send.status.get(c.id) === 'skipped' ? t('skippedNote') : reduced;
     const badge = c.build ? fill(t('cardBuild'), { before: hm(c.build.before), after: hm(c.build.after) })
-      : c.balance ? fill(t('cardBalance'), { before: until(c.balance.before), after: until(c.balance.after) })
+      : c.balance ? (Number.isFinite(c.balance.after) ? fill(t('cardBalance'), { after: hm(c.balance.after) }) : t('cardBalanceNever'))
         : plural(t, 'cardPackages', c.packages);
     return h('div', { className: greyed('pp-card', c.id), 'data-village': c.id }, [
       h('div', {}, [h('b', { text: c.name }), ' ', h('span', { className: 'pp-muted', text: `(${c.x}|${c.y})` })]),
       sendButton(c.id, t('request'), () => click(c.id, { action: 'call', target: c.id, planned, sent: chk?.transports ?? planned })),
-      h('div', {}, [h('span', { className: 'pp-badge', text: badge }), note ? h('span', { className: 'pp-short', text: ` ${note}` }) : null]),
+      h('div', {}, [h('span', { className: 'pp-badge', text: badge, title: c.balance ? t('cardBalanceTitle') : null }), note ? h('span', { className: 'pp-short', text: ` ${note}` }) : null]),
       c.build && c.build.steps.length ? h('div', { className: 'pp-muted', text: stepsLine(c.build) }) : null,
       h('div', { className: 'pp-muted' }, [
         ...resources(RES.map((k) => c.res[k])),

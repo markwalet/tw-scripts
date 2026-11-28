@@ -683,8 +683,9 @@ S → V_s (merchants) → P_sk (surplus, tiered) → R_rk (distance) → Z (room
 "unshipped" arc S → Z at a cost above any route; Z demands all surplus. So it ships as much
 as fits along the nearest routes in one resolve (K-nearest pruning as §5). Summary: villages
 that fill up before H and how many no longer do, last arrival, "every village full in" per
-resource, the ones that still fill up per reason; cards: "Full in before → after" of the
-receiver (it stays past H by construction).
+resource, the ones that still fill up per reason; cards: "Full in 20:22 after arrival" of
+the receiver (past H by construction). The first version showed before → after ("21:57 →
+20:22"): it read as a warning, while a receiver filling a bit sooner is the point.
 
 **Not in v1:** combining with build mode (balance surplus into the villages that will
 spend it), a fairness order between senders when room is scarce (it maximises the loads
