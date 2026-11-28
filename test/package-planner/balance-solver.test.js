@@ -148,6 +148,23 @@ test('nearest receivers first; a receiver never gets more than its level', () =>
   assert.deepEqual(plan.transports.map((t) => [t.from, t.to, t.res[1]]), [[1, 2, 6000], [1, 3, 46000]]);
 });
 
+test('emptier receivers first, within a reasonable distance', () => {
+  // 2 (1 field) is 60% full, 3 (5 fields, a 400000 warehouse) is empty: 3 gets it all.
+  const world = (x3) => ({ villages: [
+    clay(1, 500, 500, 99000, 10000),
+    clay(2, 501, 500, 60000, 0),
+    clay(3, x3, 500, 0, 0, { storage: 400000 }),
+  ] });
+  const near = solveValid(world(505), { horizonSeconds: H, bufferPct: 0 });
+  assert.deepEqual(near.transports.map((t) => [t.to, t.res[1]]), [[3, 99000]]);
+  // 30 fields away it is too far: 2 fills up to its level first, 3 gets the rest.
+  const far = solveValid(world(530), { horizonSeconds: H, bufferPct: 0 });
+  assert.deepEqual(far.transports.map((t) => [t.to, t.res[1]]), [[2, 40000], [3, 59000]]);
+  // Off: nearest first, as before.
+  const off = solveValid(world(505), { horizonSeconds: H, bufferPct: 0, emptyFirstFields: 0 });
+  assert.deepEqual(off.transports.map((t) => [t.to, t.res[1]]), [[2, 40000], [3, 59000]]);
+});
+
 test('sender and receiver groups', () => {
   const world = { villages: [
     clay(1, 500, 500, 90000, 5000, { sender: false }),

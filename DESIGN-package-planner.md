@@ -666,7 +666,12 @@ sits low, a small one high. Then, per resource:
 - **Where to:** receiver-group villages up to their level and never above
   room − production·H (they must not fill before the next run themselves), nearest first.
   A trip may take at most max(H, T) — what they accept leaves room for their production
-  that long. A village never sends and receives at once.
+  that long. A village never sends and receives at once. **Emptier first** (2026-11-28,
+  the player asked whether it also finds villages that are really low): it doesn't send
+  *to fill* low villages (that is equalising, and churn), but where surplus goes, a
+  receiver's room counts in four bands of its level (0-25% … 75-100% full after the load),
+  each band costing a third of 10 fields more: an empty village wins over a nearly full one
+  up to 10 fields farther. Only where, never how much.
 - **When it can't help:** T before H means the account is full of that resource before
   the next run: moving only delays it (it still ships what delays it, into room that stays
   safe until H) and the summary says "spend it" (build, mint). Other reasons a village
@@ -682,8 +687,8 @@ resource, the ones that still fill up per reason; cards: "Full in before → aft
 receiver (it stays past H by construction).
 
 **Not in v1:** combining with build mode (balance surplus into the villages that will
-spend it), a fairness order when room is scarce (it maximises the loads shipped, then
-distance).
+spend it), a fairness order between senders when room is scarce (it maximises the loads
+shipped, then distance and emptiness), a trigger for villages that are low.
 
 ## User test checkpoints (non-blocking)
 

@@ -20,8 +20,12 @@
 // so the flow ships as much surplus as fits (each shipped unit saves M) along the nearest
 // routes. A sender's surplus comes in two tiers: the loads that keep it from filling up
 // before the horizon first, the loads down to its level after (cost E): short of merchants
-// or room, every village gets past the horizon before any goes further. When the account level is before the horizon, moving can't prevent it: the plan
-// reports it (spend that resource) instead of shipping without effect.
+// or room, every village gets past the horizon before any goes further. A receiver's room
+// comes in four bands by how full it already is (of its level): an empty village is
+// preferred over a nearly full one up to `emptyFirstFields` farther away, so low villages
+// fill up as a side effect (it never changes how much ships, only where to). When the
+// account level is before the horizon, moving can't prevent it: the plan reports it
+// (spend that resource) instead of shipping without effect.
 
 import { FlowNetwork } from './solver.js';
 
@@ -63,6 +67,8 @@ export const BALANCE_DEFAULTS = Object.freeze({
   horizonSeconds: 8 * 3600,
   nearestReceivers: 20,
   allPairsUpTo: 10000,
+  /** How much farther (fields) an empty receiver may be than one almost at its level. */
+  emptyFirstFields: 10,
 });
 
 const BIG = 1 << 30;
@@ -177,7 +183,21 @@ export function solveBalance(world, options = {}) {
     const ok = e.seconds <= Math.max(H, account[k]) && surplus[e.s][k] > 0 && accept[e.r][k] > 0;
     return ok ? net.addArc(P(e.s, k), R(e.r, k), BIG, Math.round(e.d * 100)) : -1;
   }));
-  recv.forEach((j, r) => { for (let k = 0; k < 3; k++) if (accept[r][k]) net.addArc(R(r, k), Z, accept[r][k], 0); });
+  // Room in four bands of the receiver's level (0-25%, … 75-100% full after the load): the
+  // emptier the band, the cheaper; the fullest costs `emptyFirstFields` of distance.
+  recv.forEach((j, r) => {
+    for (let k = 0; k < 3; k++) {
+      if (!accept[r][k]) continue;
+      const lv = level(j, k);
+      const top = held[j][k] + accept[r][k] * U;
+      /** Loads that fit below stock x. @param {number} x */
+      const upTo = (x) => Math.floor(Math.max(0, Math.min(top, x) - held[j][k]) / U);
+      for (let b = 0; b < 4; b++) {
+        const units = b === 3 ? accept[r][k] - upTo((3 / 4) * lv) : upTo(((b + 1) / 4) * lv) - upTo((b / 4) * lv);
+        if (units > 0) net.addArc(R(r, k), Z, units, Math.round((o.emptyFirstFields * 100 * b) / 3));
+      }
+    }
+  });
   const total = surplus.reduce((sum, x) => sum + x[0] + x[1] + x[2], 0);
   net.addArc(0, Z, total, UNSHIPPED);
   net.freeze();
