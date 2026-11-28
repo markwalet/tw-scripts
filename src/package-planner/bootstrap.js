@@ -16,13 +16,15 @@ import { loadIncoming } from './core/parse-incoming.js';
 import { storableNow } from './core/storable.js';
 import { solverInput, totalProduction } from './core/model.js';
 import { solve } from './core/solver.js';
-import { planView, buildPlanView } from './core/plan-view.js';
+import { planView, buildPlanView, balancePlanView } from './core/plan-view.js';
 import { settingsStore, solverOptions } from './core/settings.js';
 import { parseAcademy, nobleTarget } from './core/noble-target.js';
 import { parseAmVillages, parseAmTemplate, templateId } from './core/parse-am.js';
 import { parseBuildingInfo } from './core/building-info.js';
 import { buildInput } from './core/build-model.js';
 import { solveBuild } from './core/build-solver.js';
+import { balanceInput } from './core/balance-model.js';
+import { solveBalance } from './core/balance-solver.js';
 import { createPopup } from './ui/popup.js';
 import { createSettingsPanel } from './ui/settings-panel.js';
 
@@ -188,6 +190,10 @@ async function calculate() {
       await planBuild({ cfg, prod, buildings, incoming, senders, receivers, warnings });
       return;
     }
+    if (settings.mode === 'balance') {
+      await planBalance({ cfg, prod, buildings, incoming, senders, receivers, warnings });
+      return;
+    }
     let target = null;
     const x = settings.nobles;
     const academy = x && [...academyLevels].find(([, level]) => level > 0);
@@ -277,6 +283,37 @@ async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, w
     targetSeconds: s.buildTargetSeconds,
     plan: buildPlanView(plan, prod.byId, input.chains),
     detail: { merchants: plan.merchants, managed: plan.targets.length, villages: villages.length },
+    target: null,
+    warnings,
+    transports: plan.transports,
+    cost: [0, 0, 0],
+    limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
+    places: prod.byId,
+    totals: totalsOf(villages),
+    production: productionOf(buildings),
+  });
+}
+
+/**
+ * Balance mode (§11): no warehouse full before the next run. Needs nothing beyond the
+ * overviews every plan reads (production from the Buildings overview's mine levels).
+ * @param {Parameters<typeof planBuild>[0]} input
+ */
+async function planBalance({ cfg, prod, buildings, incoming, senders, receivers, warnings }) {
+  const s = settings;
+  popup.render({ status: 'calculating' });
+  await afterPaint();
+  const villages = [...prod.byId.values()];
+  const input = balanceInput({ villages, buildings: buildings.byId, incoming: incoming.byId, senders, receivers, config: cfg });
+  const limits = solverOptions(s);
+  const plan = solveBalance(input.world, { ...input.options, ...limits });
+  warnings.push(...input.warnings);
+  popup.render({
+    status: 'done',
+    mode: 'balance',
+    targetSeconds: s.balanceSeconds,
+    plan: balancePlanView(plan, prod.byId),
+    detail: { merchants: plan.merchants, villages: villages.length },
     target: null,
     warnings,
     transports: plan.transports,

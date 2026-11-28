@@ -67,6 +67,8 @@ src/
                    farm formulas), parse-am (AM list + template page), build-chain (next
                    steps per village: template walk, queue, farm rule), build-model,
                    build-solver (lowest covered time first, on solver.js's FlowNetwork)
+                   Balance mode (§11): balance-model (overviews -> villages + production),
+                   balance-solver (no warehouse full before the next run; one min-cost flow)
     ui/popup.js    layout B; Dialog shown once, renders swap the host's children
     ui/settings-panel.js  collapsed settings line + edit table; saves on every change
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1

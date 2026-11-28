@@ -114,3 +114,33 @@ export function buildPlanView(plan, places, chains) {
     cards: list,
   };
 }
+
+/**
+ * Balance mode (§11): the same cards (one per village that receives), each with when it is
+ * full before/after; the summary counts the villages that fill up before the next run, and
+ * names the ones that still do, per reason.
+ * @param {import('./balance-solver.js').BalancePlan} plan
+ * @param {Map<number, Place>} places
+ */
+export function balancePlanView(plan, places) {
+  const { cards } = planView({ packages: 0, perAcademy: [], transports: plan.transports, merchants: plan.merchants, longestSeconds: plan.longestSeconds, resourceHours: plan.resourceHours }, places);
+  const byId = new Map(plan.receivers.map((p) => [p.id, p]));
+  /** @type {(Card & { balance: { before: number, after: number } })[]} */
+  const list = cards.map((c) => ({ ...c, balance: { before: byId.get(c.id)?.before ?? Infinity, after: byId.get(c.id)?.after ?? Infinity } }));
+  const name = (/** @type {number} */ id) => places.get(id)?.name ?? `#${id}`;
+  /** Villages that still fill up per reason (soonest first), most actionable first. */
+  const whys = /** @type {const} */ (['merchants', 'room', 'reserve', 'account', 'level']);
+  const below = whys.map((why) => /** @type {[typeof why, string[]]} */ ([why, plan.atRisk.filter((p) => p.why === why).sort((p, q) => p.after - q.after).map((p) => name(p.id))])).filter(([, names]) => names.length > 0);
+  return {
+    summary: {
+      atRisk: plan.atRisk.length,
+      fixed: plan.fixed,
+      below,
+      accountSeconds: plan.accountSeconds,
+      lastArrivalSeconds: list.reduce((m, c) => Math.max(m, c.lastArrivalSeconds), 0),
+      cards: list.length,
+      sent: 0,
+    },
+    cards: list,
+  };
+}

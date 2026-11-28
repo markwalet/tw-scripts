@@ -26,7 +26,7 @@ const CSS = `
 .pp-root .pp-warn{margin:6px 0;padding-left:18px;color:#7d3a00;font-size:11px}
 .pp-root .pp-link{color:#603000;font-weight:bold}
 .pp-root .pp-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:8px}
-.pp-root .pp-calc{display:flex;gap:6px;margin:8px 0}
+.pp-root .pp-calc{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .pp-root .pp-calc .btn{flex:1;padding:6px}
 .pp-root .pp-cards{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
 .pp-root .pp-card{background:#f4e4bc;border:1px solid #c1a264;padding:6px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
@@ -51,6 +51,8 @@ const CSS = `
 /** @typedef {import('../core/plan-view.js').Card} Card */
 /** @typedef {ReturnType<typeof import('../core/plan-view.js').planView>} PlanView */
 /** @typedef {ReturnType<typeof import('../core/plan-view.js').buildPlanView>} BuildPlanView */
+/** @typedef {ReturnType<typeof import('../core/plan-view.js').balancePlanView>} BalancePlanView */
+/** @typedef {'packages' | 'build' | 'balance'} Mode */
 /** @typedef {import('../core/plan-view.js').CardBuild} CardBuild */
 
 /**
@@ -60,7 +62,7 @@ const CSS = `
  *   | { status: 'calculating' }
  *   | { status: 'refused', reason: string }
  *   | { status: 'error' }
- *   | { status: 'done', mode?: 'packages' | 'build', targetSeconds?: number, plan: PlanView | BuildPlanView, detail: { merchants: number, academies?: number, managed?: number, villages: number },
+ *   | { status: 'done', mode?: Mode, targetSeconds?: number, plan: PlanView | BuildPlanView | BalancePlanView, detail: { merchants: number, academies?: number, managed?: number, villages: number },
  *       target: { x: number, stored: number, packages: number, missing: number } | null, warnings: string[],
  *       transports: Transport[], cost: number[], limits: { reserve: number[], keepMerchants: number },
  *       places: Map<number, { name: string, x: number, y: number, wood?: number, stone?: number, iron?: number, merchantsAvailable?: number }>,
@@ -82,8 +84,8 @@ const CSS = `
  *   storeUrl: string,
  *   mobile: boolean,
  *   toast: (msg: string) => void,
- *   onCalculate: (mode: 'packages' | 'build') => void,
- *   getMode: () => 'packages' | 'build',
+ *   onCalculate: (mode: Mode) => void,
+ *   getMode: () => Mode,
  *   post: (action: 'call' | 'map_send', village: number, data: Record<string, number>) => Promise<Outcome>,
  *   settingsPanel: { element: () => HTMLElement, close: () => void },
  * }} deps
@@ -289,14 +291,16 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     ? fill(t('cardSteps'), { steps: b.steps.slice(0, 4).map(stepName).join(', ') + (b.steps.length > 4 ? ` +${b.steps.length - 4}` : '') })
     : '');
 
-  /** @param {Card & { build?: CardBuild }} c */
+  /** @param {Card & { build?: CardBuild, balance?: { before: number, after: number } }} c */
   function card(c) {
     const far = fill(t('farthest'), { name: c.farthest.name, x: c.farthest.x, y: c.farthest.y, time: hms(c.lastArrivalSeconds) });
     const planned = plannedFor(c.id);
     const chk = send.checks.get(c.id);
     const reduced = c.build ? (chk?.short.length ? t('reducedBuild') : '') : chk?.mayShort ? plural(t, 'reduced', chk.mayShort) : '';
     const note = send.status.get(c.id) === 'skipped' ? t('skippedNote') : reduced;
-    const badge = c.build ? fill(t('cardBuild'), { before: hm(c.build.before), after: hm(c.build.after) }) : plural(t, 'cardPackages', c.packages);
+    const badge = c.build ? fill(t('cardBuild'), { before: hm(c.build.before), after: hm(c.build.after) })
+      : c.balance ? fill(t('cardBalance'), { before: until(c.balance.before), after: until(c.balance.after) })
+        : plural(t, 'cardPackages', c.packages);
     return h('div', { className: greyed('pp-card', c.id), 'data-village': c.id }, [
       h('div', {}, [h('b', { text: c.name }), ' ', h('span', { className: 'pp-muted', text: `(${c.x}|${c.y})` })]),
       sendButton(c.id, t('request'), () => click(c.id, { action: 'call', target: c.id, planned, sent: chk?.transports ?? planned })),
@@ -325,6 +329,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     const rowsSent = (/** @type {number} */ id) => !!send.rows.get(id)?.length && !!send.rows.get(id)?.every((r) => send.status.get(r.key) === 'sent');
     const sentCount = cards.filter((c) => send.status.get(c.id) === 'sent' || rowsSent(c.id)).length;
     if (v.mode === 'build') return buildBody(v, /** @type {BuildPlanView} */ (v.plan), sentCount);
+    if (v.mode === 'balance') return balanceBody(v, /** @type {BalancePlanView} */ (v.plan), sentCount);
     const { summary } = /** @type {PlanView} */ (v.plan);
     const g = v.target;
     const headline = [
@@ -385,6 +390,45 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     ];
   }
 
+  /** Seconds until full: h:mm, "never" without production. @param {number} s */
+  const until = (s) => (Number.isFinite(s) ? hm(s) : t('never'));
+
+  /** At most 5 village names, then "+n". @param {string[]} names */
+  const someNames = (names) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` +${names.length - 5}` : '');
+
+  /**
+   * Balance mode's summary: villages that fill up before the next run and how many no
+   * longer do, last arrival, when every village is full per resource, the ones that still
+   * fill up per reason (named); then the same warnings, failure box and cards.
+   * @param {Extract<View, { status: 'done' }>} v @param {BalancePlanView} p @param {number} sentCount
+   */
+  function balanceBody(v, p, sentCount) {
+    const { summary, cards } = p;
+    const time = hm(v.targetSeconds ?? 8 * 3600);
+    const account = h('span', { className: 'pp-muted', title: t('accountFullTitle') }, [
+      `${t('accountFull')} `,
+      ...RES.flatMap((k, i) => [h('span', { className: 'pp-res', title: t(k) }, [h('span', { className: `icon header ${k}` }), until(summary.accountSeconds[i])]), ' ']),
+    ]);
+    return [
+      h('div', { className: 'pp-summary' }, [
+        h('b', { text: summary.atRisk ? plural(t, 'balanceAtRisk', summary.atRisk, { time, fixed: fmt(summary.fixed) }) : fill(t('balanceNone'), { time }) }),
+        cards.length
+          ? h('span', { text: fill(t('lastArrival'), { time: hm(summary.lastArrivalSeconds), sent: sentCount, total: cards.length }) })
+          : summary.atRisk ? h('span', { text: t('noBalanceTransports') }) : null,
+        ...summary.below.map(([why, names]) => h('span', { className: 'pp-muted', text: plural(t, `balanceWhy${why[0].toUpperCase()}${why.slice(1)}`, names.length, { names: someNames(names) }) })),
+        account,
+        totalLine(v.totals),
+        productionLine(v.production),
+        h('span', { className: 'pp-muted', text: fill(t('balanceDetail'), { villages: v.detail.villages, merchants: fmt(v.detail.merchants) }) }),
+      ]),
+      v.warnings.length
+        ? h('ul', { className: 'pp-warn', title: t('warnings') }, v.warnings.map((w) => h('li', { text: `⚠ ${w}` })))
+        : null,
+      failureBox(),
+      cards.length ? h('div', { className: 'pp-cards' }, pendingFirst(cards, (c) => c.id).map(card)) : null,
+    ];
+  }
+
   function body() {
     switch (view.status) {
       case 'starting':
@@ -410,14 +454,14 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     if (!configurable()) return null;
     // Not while a request is pending: its answer belongs to the plan that sent it.
     const working = view.status === 'loading' || view.status === 'calculating' || inFlight > 0;
-    const button = (/** @type {'packages' | 'build'} */ mode, /** @type {string} */ label) => h('button', {
+    const button = (/** @type {Mode} */ mode, /** @type {string} */ label) => h('button', {
       className: `btn pp-calc-${mode}${mode === getMode() ? ' btn-confirm-yes' : ''}`,
       type: 'button',
       disabled: working ? 'disabled' : null,
       text: t(label),
       on: { click: () => { settingsPanel.close(); onCalculate(mode); } },
     });
-    return h('div', { className: 'pp-calc' }, [button('packages', 'calcPackages'), button('build', 'calcBuild')]);
+    return h('div', { className: 'pp-calc' }, [button('packages', 'calcPackages'), button('build', 'calcBuild'), button('balance', 'calcBalance')]);
   }
 
   // The settings panel sits in its own slot that renders leave alone (an open settings

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planView, buildPlanView, hm, hms } from '../../src/package-planner/core/plan-view.js';
+import { planView, buildPlanView, balancePlanView, hm, hms } from '../../src/package-planner/core/plan-view.js';
 
 const names = new Map([
   [1, { name: 'North', x: 500, y: 500 }],
@@ -84,4 +84,24 @@ test('buildPlanView: villages below the target counted per reason, most actionab
   const { summary } = buildPlanView(plan, new Map(), new Map());
   assert.deepEqual(summary.below, [['short', 1], ['farm', 1], ['done', 2]]);
   assert.equal(summary.managed, 5);
+});
+
+test('balance view: cards per receiver with when it is full, villages still filling up named per reason', () => {
+  const plan = {
+    atRisk: [
+      { id: 10, before: 3600, after: 40000, why: null },
+      { id: 11, before: 600, after: 1800, why: 'merchants' },
+      { id: 12, before: 0, after: 900, why: 'merchants' },
+      { id: 3, before: 100, after: 200, why: 'account' },
+    ],
+    receivers: [{ id: 1, before: 90000, after: 50000 }],
+    fixed: 1,
+    accountSeconds: [100000, 20000, Infinity],
+    transports: [{ from: 10, to: 1, res: [0, 5000, 0], merchants: 5, seconds: 360 }, { from: 11, to: 1, res: [0, 3000, 0], merchants: 3, seconds: 1800 }],
+    merchants: 8, longestSeconds: 1800, resourceHours: 2,
+  };
+  const v = balancePlanView(plan, names);
+  assert.deepEqual(v.cards.map((c) => [c.id, c.balance, c.res.stone, c.sources]), [[1, { before: 90000, after: 50000 }, 8000, 2]]);
+  assert.deepEqual(v.summary.below, [['merchants', ['Farm C', 'Farm B']], ['account', ['Full']]], 'most actionable first, soonest full first');
+  assert.deepEqual([v.summary.atRisk, v.summary.fixed, v.summary.lastArrivalSeconds], [4, 1, 1800]);
 });

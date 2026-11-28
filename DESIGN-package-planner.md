@@ -639,6 +639,52 @@ rejected: one request per AM village (~13 s for 65) is too slow.
   `li.sortable_row[data-building]`, `.level_absolute` "(Level 10)", `farm_upgrade_toggle`
   + `population_upgrades` value 10 selected, template id 6051 read and fetched.)
 
+## 11. Balance mode (2026-11-28)
+
+**Why.** Clay pits pushed hard (build mode) fill their warehouses faster than the Account
+Manager's own balancer moves the clay out; when there is no clear goal yet (build mode,
+minting), a full warehouse wastes production. Balance mode moves resources *proactively*.
+Third button, **Plan balance**; same pages as every plan (Production, Buildings, Trader
+overviews), same cards, Request clicks and limits.
+
+**Goal: no warehouse fills up before the next run.** One setting, *Next run in* (h:mm,
+default 8:00, the player runs it a couple of times a day): the horizon H.
+
+**Rule — every village full at the same moment, as late as possible.** Per resource the
+*account level* T is when every village would be full if the stock were spread perfectly:
+Σ clamp(room − production·T, 0, room) = Σ held, over the villages in the sender or receiver
+group (room = warehouse minus the buffer; held = stock + on the way; production estimated
+from the mine levels as in §10). A village's *level* is room − production·T: a big producer
+sits low, a small one high. Then, per resource:
+
+- **When to send:** only a village (sender group) that is full before H. Everything else
+  stays put, however unbalanced: no churn.
+- **How much:** down to its level (the most time per trip), whole merchant loads, above
+  the reserve, at-home stock only. In two tiers: the loads that keep it past H first, the
+  loads down to its level after, so short of merchants or room every village gets past H
+  before any goes further (and a village's merchants go to the resource that fills first).
+- **Where to:** receiver-group villages up to their level and never above
+  room − production·H (they must not fill before the next run themselves), nearest first.
+  A trip may take at most max(H, T) — what they accept leaves room for their production
+  that long. A village never sends and receives at once.
+- **When it can't help:** T before H means the account is full of that resource before
+  the next run: moving only delays it (it still ships what delays it, into room that stays
+  safe until H) and the summary says "spend it" (build, mint). Other reasons a village
+  still fills up are named per village: not enough merchants (an upgrade-the-market hint),
+  no room within reach, the reserve, or less than one load above its level.
+
+**Solver** (`core/balance-solver.js`): one min-cost flow on the §5 network,
+S → V_s (merchants) → P_sk (surplus, tiered) → R_rk (distance) → Z (room) plus an
+"unshipped" arc S → Z at a cost above any route; Z demands all surplus. So it ships as much
+as fits along the nearest routes in one resolve (K-nearest pruning as §5). Summary: villages
+that fill up before H and how many no longer do, last arrival, "every village full in" per
+resource, the ones that still fill up per reason; cards: "Full in before → after" of the
+receiver (it stays past H by construction).
+
+**Not in v1:** combining with build mode (balance surplus into the villages that will
+spend it), a fairness order when room is scarce (it maximises the loads shipped, then
+distance).
+
 ## User test checkpoints (non-blocking)
 
 The user has no way to hand us live pages up front, so three paste tests on their world

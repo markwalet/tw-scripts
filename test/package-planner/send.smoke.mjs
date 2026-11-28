@@ -173,7 +173,7 @@ async function driver(scenario) {
     }
     if (scenario.configFails) {
       await until(() => $$('.pp-error').length);
-      check('config fetch failed: error shown with the two plan buttons', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 2);
+      check('config fetch failed: error shown with the three plan buttons', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 3);
       $$('.pp-calc button')[0].click();
       await until(() => $$('.pp-card').length);
       check('Calculate retries the start and plans', $$('.pp-card').length >= 3 && window.__gets.filter((u) => u.includes('get_config')).length === 3, window.__gets);
@@ -188,7 +188,7 @@ async function driver(scenario) {
       check('script run twice: still ≤ 5 requests/s (one queue for both runs)', gaps.length >= 6 && gaps.every((g) => g >= 190), gaps.map(Math.round));
       throw 'done';
     }
-    $$(scenario.name === 'build-mode' ? '.pp-calc-build' : '.pp-calc-packages')[0].click();
+    $$(scenario.name === 'build-mode' ? '.pp-calc-build' : scenario.name === 'balance-mode' ? '.pp-calc-balance' : '.pp-calc-packages')[0].click();
     await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
       const cached = JSON.parse(localStorage.getItem('en1pp_config') || 'null');
@@ -311,6 +311,25 @@ async function driver(scenario) {
       check('settings: the target row is in the table (the mode is not: it is the plan buttons)', labels.some((l) => l.startsWith('Building time')) && !labels.some((l) => /mode|plan for/i.test(l)), labels);
       check('the button used is highlighted and remembered', $$('.pp-calc-build')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-packages')[0].classList.contains('btn-confirm-yes')
         && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'build', localStorage.getItem('en1pp_settings'));
+      throw 'done';
+    }
+    if (scenario.name === 'balance-mode') {
+      check('reads no Account Manager page and no building config', !window.__gets.some((u) => u.includes('am_village') || u.includes('get_building_info')), window.__gets);
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('summary counts the villages that fill up before the next run, and how many no longer do', /8 villages fill up within 2:00: 8 no longer do after everything arrives/.test(summary), summary);
+      check('summary: when every village is full, per resource', /Every village full in: \d+:\d\d \d+:\d\d \d+:\d\d/.test(summary), summary);
+      check('summary shows total resources and production', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary) && /Production \(estimate\)/.test(summary), summary);
+      const card = $$('.pp-card')[0];
+      check('card: when the receiver is full, before → after', /Full in (\d+:\d\d|never) → (\d+:\d\d|never)/.test(card.textContent), card.textContent);
+      check('collapsed line starts with the next run', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Next run 2:00 · '), $$('.pp-chipline span')[0].textContent);
+      sendButtons()[0].click();
+      await sleep(300);
+      check('one Request per card, as in the other modes', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
+      $$('.pp-link').find((a) => a.textContent === 'edit').click();
+      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
+      check('settings: the next-run row is in the table', labels.some((l) => l.startsWith('Next run in')), labels);
+      check('the balance button is highlighted and remembered', $$('.pp-calc-balance')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-build')[0].classList.contains('btn-confirm-yes')
+        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'balance', localStorage.getItem('en1pp_settings'));
       throw 'done';
     }
     if (scenario.name === 'groups') {
@@ -503,6 +522,8 @@ const scenarios = [
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
   { name: 'build-mode' },
+  // Balance (§11): next run in 2:00, 8 cluster villages fill up before it.
+  { name: 'balance-mode', settings: { balanceSeconds: 7200 } },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
   // 50,294 and 109,823). These stock scenarios are derived from one plan, so they plan
   // without the targets' production (#18): the send checks don't move with the solver.
