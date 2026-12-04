@@ -11,7 +11,7 @@
 // Never reads translated header text.
 
 import { parseHtml, find, findAll, textOf, childElements, hasClass, intOf, is } from '../../shared/html.js';
-import { groupMenu, headerColumns, headerVillageCount, pageNumbers } from './overview.js';
+import { groupMenu, headerColumns, headerVillageCount, pageNumbers } from '../../shared/overview.js';
 import { RES } from './world-config.js';
 
 /** @typedef {import('../../shared/html.js').El} El */

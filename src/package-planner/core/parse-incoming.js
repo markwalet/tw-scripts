@@ -9,7 +9,7 @@
 // not carried is absent. No incoming merchants = no #trades_table. Never reads text labels.
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
-import { pageNumbers } from './overview.js';
+import { pageNumbers } from '../../shared/overview.js';
 import { RES } from './world-config.js';
 
 /** @typedef {[number, number, number]} Res */

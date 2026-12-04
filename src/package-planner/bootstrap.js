@@ -9,7 +9,7 @@ import * as tw from './adapter/tw.js';
 import { resolveLang, makeTranslator, fill } from './core/i18n.js';
 import { parseWorldConfig, RES } from './core/world-config.js';
 import { checkPreconditions } from './core/preconditions.js';
-import { loadOverview } from './core/load-overview.js';
+import { loadOverview } from '../shared/load-overview.js';
 import { prodEntries } from './core/parse-prod.js';
 import { buildingsEntries } from './core/parse-buildings.js';
 import { loadIncoming } from './core/parse-incoming.js';

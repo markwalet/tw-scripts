@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withSitter } from '../../src/package-planner/core/urls.js';
+import { withSitter } from '../../src/shared/urls.js';
 
 const prod = '/game.php?village=2001&screen=overview_villages&mode=prod&group=0&page=-1';
 

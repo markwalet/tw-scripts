@@ -24,7 +24,7 @@ test('bundle audit: no URL or host outside TribalWars', () => {
 test('bundle audit: one fetch and one TribalWars.post, both through the 200 ms queue', () => {
   assert.equal(count(/\bfetch\(/g), 1, 'fetch call sites');
   assert.equal(count(/TribalWars\.post\(/g), 1, 'TribalWars.post call sites');
-  assert.equal(count(/queue\.add\(/g), 2, 'queued call sites (fetchText + postMarket)');
+  assert.equal(count(/\bqueue\d*\.add\(/g), 2, 'queued call sites (fetchText + postMarket)');
   const q = /createQueue\(\{([^}]*)\}\)/.exec(bundle.slice(bundle.indexOf('// src/package-planner/adapter/tw.js')));
   assert.ok(q, 'planner queue');
   assert.ok(+(/minIntervalMs:\s*(\d+)/.exec(q[1])?.[1] ?? 0) >= 200, `queue spacing >= 200 ms: ${q[1]}`);
