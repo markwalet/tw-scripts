@@ -37,6 +37,12 @@ export function env() {
  */
 export const unitsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=units&type=${type}&group=0&page=${page}`;
 
+/**
+ * The premium commands overview, one filter (`return` = own troops coming home).
+ * @param {'return'} type @param {number} page  -1 = all on one page (at most 1000 rows)
+ */
+export const commandsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=commands&type=${type}&group=0&page=${page}`;
+
 /** Link to an info page (player, tribe, village); `&t=` when sitting. @param {string} screen @param {number} id */
 export const infoUrl = (screen, id) => withSitter(`${base.linkBase()}${screen}&id=${id}`, base.gd().player || {});
 

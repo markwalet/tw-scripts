@@ -121,11 +121,12 @@ export const troopsOptions = {
   banner: {
     js: [
       `// Troop Overview — TribalWars. Shows where your troops are: at home, supporting`,
-      `// (which villages, which players and tribes), in transit, and the support standing in`,
+      `// (which villages, which players and tribes), on the way, returning, and the support in`,
       `// your villages; grouped, searchable and filterable by unit.`,
-      `// Network: three GETs of the premium troop overview (combined, support sent, support`,
-      `// received) to this TribalWars world. Recall / send back: One click = one request,`,
-      `// only when you click it: the game's own form on that overview ("Withdraw"/"Send back"),`,
+      `// Network: GETs of the premium troop overview (combined, support sent, support`,
+      `// received) and the commands overview (returning) to this TribalWars world.`,
+      `// Recall / send back: One click = one request, only when you click it: the game's own`,
+      `// form on the troop overview ("Withdraw"/"Send back"),`,
       `// with the stacks that button covers, as ticking them there would. Never retried,`,
       `// repeated or scheduled; buttons lock until the game answered (at least 200 ms); "all`,
       `// shown" needs a second click. All through one queue of <= 5 requests/s. No external calls.`,

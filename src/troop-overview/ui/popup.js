@@ -24,7 +24,9 @@ import { fmt, groupStacks, placeLabel, villagesOf, afterRecall } from '../core/t
  * @typedef {{ status: 'loading' } | { status: 'refused', reason: string } | { status: 'error' }
  *   | { status: 'done', units: Unit[], summary: ReturnType<typeof import('../core/troops.js').summary>,
  *       out: Stack[], in: Stack[], forms: { out: RecallForm | null, in: RecallForm | null },
+ *       returningTypes: Array<[string, number]>,
  *       own: Map<number, Place>, villages: number, time: string, warnings: string[] }} View
+ *   returningTypes: what "returning" is made of, pop per command type (back, other_back, return…)
  */
 /** @typedef {Extract<View, { status: 'done' }>} Done */
 
@@ -165,16 +167,24 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
     });
   }
 
+  /** A row's explanation; "returning" also says what it is made of (at the last read). @param {Done} v @param {string} label */
+  function rowTitle(v, label) {
+    const base = t(`${label}Title`) === `${label}Title` ? '' : t(`${label}Title`);
+    if (label !== 'rowReturning' || !v.returningTypes.length) return base || null;
+    const parts = v.returningTypes.map(([type, pop]) => `${t(`returnType_${type}`) === `returnType_${type}` ? type : t(`returnType_${type}`)}: ${fmt(pop)} ${t('pop')}`);
+    return `${base}\n${parts.join('\n')}`;
+  }
+
   /** @param {Done} v */
   function summaryTable(v) {
-    const rows = /** @type {const} */ ([['home', 'rowHome'], ['ownVillages', 'rowOwnVillages'], ['others', 'rowOthers'], ['moving', 'rowMoving'], ['total', 'rowTotal'], ['received', 'rowReceived']]);
+    const rows = /** @type {const} */ ([['home', 'rowHome'], ['ownVillages', 'rowOwnVillages'], ['others', 'rowOthers'], ['going', 'rowGoing'], ['returning', 'rowReturning'], ['total', 'rowTotal'], ['received', 'rowReceived']]);
     // Only the units the account has anywhere (a column of zeros says nothing).
     const cols = v.units.map((_, i) => i).filter((i) => rows.some(([k]) => v.summary[k].counts[i] > 0));
     return h('table', { className: 'vis tto-sum' }, [
       h('tr', {}, [h('th', {}), ...cols.map((i) => h('th', { title: v.units[i].title }, [h('img', { src: v.units[i].img, alt: v.units[i].key })])), h('th', { title: t('popTitle'), text: t('pop') })]),
       ...rows.filter(([k]) => k !== 'received' || v.summary.received.pop > 0).map(([k, label]) =>
         h('tr', { className: k === 'total' ? 'tto-total' : k === 'received' ? 'tto-received' : '' }, [
-          h('td', { text: t(label), title: t(`${label}Title`) === `${label}Title` ? null : t(`${label}Title`) }),
+          h('td', { text: t(label), title: rowTitle(v, label) }),
           ...cols.map((i) => {
             const n = v.summary[k].counts[i];
             return h('td', { className: n ? '' : 'tto-zero', text: fmt(n) });

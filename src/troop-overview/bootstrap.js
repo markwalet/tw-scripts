@@ -1,14 +1,15 @@
 // troop-overview/bootstrap.js — entry point of the Troop Overview. Runs on any page:
 // reads the premium troop overview (combined, own support elsewhere, support in own
-// villages; GETs through the throttled queue) and shows where the troops are. Recall /
+// villages) and the returning commands; GETs through the throttled queue and shows where the troops are. Recall /
 // send back only on a click: one request per click, the game's own form.
 
 import * as tw from './adapter/tw.js';
 import { resolveLang, makeTranslator } from './core/i18n.js';
 import { loadOverview } from '../shared/load-overview.js';
 import { parseCombined, parseSupport } from './core/parse-units.js';
-import { summary } from './core/troops.js';
+import { summary, popOf } from './core/troops.js';
 import { recallFields, recallOutcome } from './core/recall.js';
+import { loadCommands, sumCommands } from './core/parse-commands.js';
 import { createPopup } from './ui/popup.js';
 
 const t = makeTranslator(resolveLang('auto', tw.market()));
@@ -43,11 +44,15 @@ async function load() {
   busy = true;
   popup.render({ status: 'loading' });
   try {
-    const [out, inn, combined] = await Promise.all([read('away_detail', parseSupport), read('support_detail', parseSupport), read('complete', parseCombined)]);
+    const [out, inn, combined, back] = await Promise.all([
+      read('away_detail', parseSupport), read('support_detail', parseSupport), read('complete', parseCombined),
+      loadCommands({ fetchPage: (p) => tw.fetchText(tw.commandsUrl('return', p)) }),
+    ]);
     const units = /** @type {import('./core/parse-units.js').Unit[]} */ (combined.first.units);
     const villages = /** @type {Array<import('./core/parse-units.js').Place & import('./core/parse-units.js').VillageTroops>} */ ([...combined.byId.values()]);
     const stacksOf = (/** @type {typeof out} */ r) => [...r.byId.values()].flatMap((e) => /** @type {any} */ (e).stacks);
-    const warnings = [...out.warnings, ...inn.warnings, ...combined.warnings];
+    const warnings = [...out.warnings, ...inn.warnings, ...combined.warnings, ...back.warnings];
+    const returning = sumCommands(back.commands, back.units, units);
     // One unit order everywhere (the three pages share it; say so if TW ever differs).
     const keys = (/** @type {any} */ r) => r.first.units.map((/** @type {{ key: string }} */ u) => u.key).join();
     if (keys(out) !== keys(combined) || keys(inn) !== keys(combined)) warnings.push('unit columns differ between the troop overview pages');
@@ -57,7 +62,8 @@ async function load() {
     popup.render({
       status: 'done',
       units,
-      summary: summary(units, villages, sent, received),
+      summary: summary(units, villages, sent, received, returning.all),
+      returningTypes: Object.entries(returning.byType).map(([type, c]) => /** @type {[string, number]} */ ([type, popOf(units, c)])).sort((a, b) => b[1] - a[1]),
       out: sent,
       in: received,
       forms: { out: /** @type {any} */ (out.first).form ?? null, in: /** @type {any} */ (inn.first).form ?? null },

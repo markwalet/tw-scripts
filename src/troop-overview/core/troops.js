@@ -26,12 +26,14 @@ export const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,
 
 /**
  * The account's troops. Own: at home, standing in your other villages, supporting other
- * players, in transit, total (the first four add up to it). Plus the support other players
- * have in your villages. Own-to-own support counts once, as own (never as received).
+ * players, on the way (attacks, support), returning, total (the first five add up to it).
+ * Plus the support other players have in your villages. Own-to-own support counts once,
+ * as own (never as received).
  * @param {Unit[]} units @param {Array<Place & VillageTroops>} villages
  * @param {Stack[]} out  support sent (away_detail) @param {Stack[]} inn  support in your villages (support_detail)
+ * @param {Counts} [returning]  own troops coming home (commands overview, type=return), in `units` order
  */
-export function summary(units, villages, out, inn) {
+export function summary(units, villages, out, inn, returning = units.map(() => 0)) {
   const zero = units.map(() => 0);
   /** @param {(v: Place & VillageTroops) => Counts} pick */
   const sum = (pick) => villages.reduce((acc, v) => add(acc, pick(v)), zero);
@@ -41,12 +43,16 @@ export function summary(units, villages, out, inn) {
   const away = sum((v) => v.away);
   const moving = sum((v) => v.moving);
   const ownVillages = stacked(out.filter((s) => !s.owner));
+  // In transit = on the way + returning. The two pages are read a moment apart: a
+  // command that arrived in between never makes returning more than in transit.
+  const back = returning.map((n, i) => Math.min(n, moving[i]));
   const rows = {
     home,
     ownVillages,
     // The rest of what is outside: the overview's own number, so the rows add up to total.
     others: away.map((n, i) => Math.max(0, n - ownVillages[i])),
-    moving,
+    going: moving.map((n, i) => n - back[i]),
+    returning: back,
     // NOT the overview's "total" row: that counts own troops standing in another own
     // village twice, at the sender (outside) and again at the village they stand in
     // (verified on enc1: the difference is exactly that support, per village).
@@ -150,7 +156,7 @@ export function villagesOf(stacks, units) {
 }
 
 /**
- * The summary after these stacks were recalled (own troops: from outside to in transit)
+ * The summary after these stacks were recalled (own troops: from outside to returning)
  * or sent back (other players' support: no longer received). Own-to-own support is own
  * troops either way, from whichever tab. Nothing else is known until a refresh.
  * @param {Unit[]} units @param {ReturnType<typeof summary>} sum @param {Stack[]} stacks @param {'out' | 'in'} dir
@@ -170,7 +176,7 @@ export function afterRecall(units, sum, stacks, dir) {
     ...sum,
     ownVillages: row(sum.ownVillages.counts, own, -1),
     others: dir === 'out' ? row(sum.others.counts, theirs, -1) : sum.others,
-    moving: row(sum.moving.counts, mine, 1),
+    returning: row(sum.returning.counts, mine, 1),
     received: dir === 'in' ? row(sum.received.counts, theirs, -1) : sum.received,
   };
 }

@@ -41,7 +41,7 @@ test("summary: the overview's total row counts own-to-own support twice; ours do
   const out = [{ id: 9, at: 1, other: { id: 2, name: '', x: 0, y: 0 }, owner: null, tribe: null, distance: 1, units: [100] }];
   const s = summary(units, vs, out, []);
   assert.deepEqual([s.home.pop, s.ownVillages.pop, s.others.pop, s.total.pop], [50, 100, 0, 150]);
-  assert.equal(s.total.pop, s.home.pop + s.ownVillages.pop + s.others.pop + s.moving.pop);
+  assert.equal(s.total.pop, s.home.pop + s.ownVillages.pop + s.others.pop + s.going.pop + s.returning.pop);
 });
 
 test('groupStacks by player: one group per owner, biggest first; own villages are their own group (label "")', () => {
@@ -81,6 +81,15 @@ test('unit filter: only stacks holding that unit', () => {
   for (const g of r.groups) for (const s of g.stacks) assert.ok(s.units[0] > 0);
 });
 
+test('summary: in transit splits into on the way + returning (returning never more than in transit)', () => {
+  const units = [{ key: 'spear', img: '', title: '' }, { key: 'axe', img: '', title: '' }];
+  const v = { id: 1, name: '', x: 0, y: 0, home: [0, 0], there: [0, 0], away: [0, 0], moving: [100, 50], total: [100, 50] };
+  const s = summary(units, [v], [], [], [30, 80]); // 80 axes back: read a moment after 50 were in transit
+  assert.deepEqual([s.going.counts, s.returning.counts], [[70, 0], [30, 50]]);
+  assert.deepEqual(s.total.counts, [100, 50]);
+  assert.deepEqual(summary(units, [v], [], []).going.counts, [100, 50]); // nothing read: all on the way
+});
+
 test('villagesOf: one row per village on the other end, its stacks summed, biggest first', () => {
   const c = stacks.filter((x) => x.owner?.name === 'Player C');
   const twice = [...c, { ...c[0], id: 1, at: 1 }]; // a second own village supporting the same village
@@ -93,16 +102,16 @@ test('villagesOf: one row per village on the other end, its stacks summed, bigge
 });
 
 test('afterRecall: recalled support goes from outside to in transit; sent back support leaves received', () => {
-  const s = { home: { counts: [0], pop: 0 }, ownVillages: { counts: [10], pop: 10 }, others: { counts: [100], pop: 100 }, moving: { counts: [5], pop: 5 }, total: { counts: [115], pop: 115 }, received: { counts: [40], pop: 40 } };
+  const s = { home: { counts: [0], pop: 0 }, ownVillages: { counts: [10], pop: 10 }, others: { counts: [100], pop: 100 }, going: { counts: [3], pop: 3 }, returning: { counts: [2], pop: 2 }, total: { counts: [115], pop: 115 }, received: { counts: [40], pop: 40 } };
   const u = [{ key: 'spear', img: '', title: '' }];
   const mine = { owner: null, units: [10] };
   const theirs = { owner: { id: 1, name: 'A' }, units: [30] };
   const r = afterRecall(u, s, [mine, theirs], 'out');
-  assert.deepEqual([r.ownVillages.pop, r.others.pop, r.moving.pop, r.total.pop], [0, 70, 45, 115]);
+  assert.deepEqual([r.ownVillages.pop, r.others.pop, r.going.pop, r.returning.pop, r.total.pop], [0, 70, 3, 42, 115]);
   assert.equal(afterRecall(u, s, [theirs], 'in').received.pop, 10);
   // Own-to-own support sent back from the other tab: still own troops going home.
   const back = afterRecall(u, s, [mine], 'in');
-  assert.deepEqual([back.ownVillages.pop, back.moving.pop, back.received.pop, back.total.pop], [0, 15, 40, 115]);
+  assert.deepEqual([back.ownVillages.pop, back.returning.pop, back.received.pop, back.total.pop], [0, 12, 40, 115]);
 });
 
 const form = parseSupport(fixture('away-detail.html')).form;

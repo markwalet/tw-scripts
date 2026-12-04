@@ -9,7 +9,7 @@ TribalWars scripts. Three of them live here:
   so academy villages can store noble resource packages. Spec:
   **`DESIGN-package-planner.md`**. Same layering rules as below (adapter / pure core / ui).
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
-  villages / supporting others / in transit, support grouped by player, tribe or village
+  villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,
   group or all shown: one click = one POST of TW's own `command_back` form, never retried.
   Runs on any page.
@@ -90,12 +90,15 @@ src/
     core/troops.js pop per unit, summary (own total = home + own villages + others + in
                    transit: TW's "total" row counts own-to-own support twice), groupStacks
                    (player/tribe/village/own) + search, villagesOf (totals per village)
+    core/parse-commands.js  commands overview type=return: [data-command-type] + units per
+                   row; "show all" stops at 1000 rows -> the 25-row pages after it. Only the
+                   returning filter is read: on the way = in transit - returning
     core/recall.js the page's form -> fields (units_back[v][]=stack id); outcome: the
                    game's redirect = done (NOT followed: it rebuilds the ~2 MB overview),
                    else its error box / stacks still listed. Feedback via TW's own toasts
     ui/popup.js    summary table + tabs + filters; only the list re-renders on input
   test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
-                   overview (away_detail, support_detail, complete)
+                   overview (away_detail, support_detail, complete) + commands (return)
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
                    pages (prod, buildings) + real public world configs (classic, coin)
                    + enc1's public building config (building-info.xml)

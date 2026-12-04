@@ -57,7 +57,7 @@ function setup() {
   });
   popup.render({
     status: 'done', units: c.units, summary: summary(c.units, villages, out, received), out, in: received,
-    forms: { out: away.form, in: inn.form }, own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
+    forms: { out: away.form, in: inn.form }, returningTypes: [['back', 1200], ['return', 30]], own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
   });
   return { host: () => host, calls, toasts, out, received };
 }
@@ -140,9 +140,17 @@ test('popup: a refused withdraw -> TW error toast, the stacks stay', async () =>
     toast: (m) => toasts.push(['ok', m]), errorToast: (m) => toasts.push(['error', m]), onRefresh: () => {},
     recall: async () => ({ ok: false, reason: 'game', message: 'Not possible' }),
   });
-  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, own: new Map(), villages: 2, time: '', warnings: [] });
+  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, returningTypes: [], own: new Map(), villages: 2, time: '', warnings: [] });
   click(all(host, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0]);
   await sleep(250);
   assert.deepEqual(toasts, [['error', 'Not possible']]);
   assert.equal(all(host, (e) => e.tag === 'tr' && e.className.includes('tto-group')).length, 5);
+});
+
+test('popup: summary rows on the way / returning; "returning" says what it is made of', () => {
+  const { host } = setup();
+  const sum = all(host(), (e) => e.tag === 'table' && e.className.includes('tto-sum'))[0];
+  const ret = all(sum, (e) => e.tag === 'td' && e.textContent === 'Returning')[0];
+  assert.ok(all(sum, (e) => e.tag === 'td' && e.textContent === 'On the way').length === 1);
+  assert.equal(ret.attrs.title, 'Your own troops coming home\nSupport you withdrew: 1.200 Pop.\nAttacks coming home: 30 Pop.');
 });
