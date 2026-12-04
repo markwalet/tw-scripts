@@ -65,6 +65,20 @@ function ownVillage(el) {
   return place(textOf(label || vn), +vn.attrs['data-id']);
 }
 
+/**
+ * The page's own recall form (#overview_form): its action (carries the csrf `h` and
+ * `support_type`) and its submit button (name + TW's translated label, e.g. "Withdraw").
+ * null when the page has none.
+ * @param {El} root
+ * @returns {{ action: string, submitName: string, submitLabel: string } | null}
+ */
+export function recallForm(root) {
+  const form = find(root, is({ tag: 'form', id: 'overview_form' }));
+  const submit = form && find(form, (e) => e.tag === 'input' && e.attrs.type === 'submit' && !!e.attrs.name);
+  if (!form || !submit || !/[?&]action=command_back\b/.test(form.attrs.action || '')) return null;
+  return { action: form.attrs.action, submitName: submit.attrs.name, submitLabel: submit.attrs.value || '' };
+}
+
 /** @param {string} html */
 function tableOf(html) {
   const root = parseHtml(html);
@@ -109,7 +123,7 @@ export function parseSupport(html) {
   const entries = [];
   /** @type {string[]} */
   const warnings = [];
-  if (!table || !units.length) return { entries, units, pages: pageNumbers(root), warnings: ['support: no troop table'], expectedCount: null };
+  if (!table || !units.length) return { entries, units, form: null, pages: pageNumbers(root), warnings: ['support: no troop table'], expectedCount: null };
   /** @type {{ village: Place, stacks: Stack[] } | null} */
   let current = null;
   let skipped = 0;
@@ -145,5 +159,5 @@ export function parseSupport(html) {
     });
   }
   if (skipped) warnings.push(`support: ${skipped} rows not readable`);
-  return { entries, units, pages: pageNumbers(root), warnings, expectedCount: null };
+  return { entries, units, form: recallForm(root), pages: pageNumbers(root), warnings, expectedCount: null };
 }

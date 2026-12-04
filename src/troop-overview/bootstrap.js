@@ -1,12 +1,14 @@
 // troop-overview/bootstrap.js — entry point of the Troop Overview. Runs on any page:
 // reads the premium troop overview (combined, own support elsewhere, support in own
-// villages; read-only GETs through the throttled queue) and shows where the troops are.
+// villages; GETs through the throttled queue) and shows where the troops are. Recall /
+// send back only on a click: one request per click, the game's own form.
 
 import * as tw from './adapter/tw.js';
 import { resolveLang, makeTranslator } from './core/i18n.js';
 import { loadOverview } from '../shared/load-overview.js';
 import { parseCombined, parseSupport } from './core/parse-units.js';
 import { summary } from './core/troops.js';
+import { recallFields, recallOutcome } from './core/recall.js';
 import { createPopup } from './ui/popup.js';
 
 const t = makeTranslator(resolveLang('auto', tw.market()));
@@ -25,7 +27,10 @@ const popup = createPopup({
   mobile: tw.isMobile(),
   infoUrl: tw.infoUrl,
   ownVillageUrl: tw.ownVillageUrl,
+  toast: tw.toast,
   onRefresh: () => load(),
+  // One click = one request: the game's own form, with every stack the click covers.
+  recall: (form, stacks) => tw.postForm(form.action, recallFields(form, stacks)).then((res) => recallOutcome(res, stacks)),
 });
 
 /** @param {'complete' | 'away_detail' | 'support_detail'} type @param {typeof parseCombined | typeof parseSupport} parse */
@@ -46,12 +51,15 @@ async function load() {
     const keys = (/** @type {any} */ r) => r.first.units.map((/** @type {{ key: string }} */ u) => u.key).join();
     if (keys(out) !== keys(combined) || keys(inn) !== keys(combined)) warnings.push('unit columns differ between the troop overview pages');
     const now = new Date();
+    const sent = stacksOf(out);
+    const received = stacksOf(inn);
     popup.render({
       status: 'done',
       units,
-      summary: summary(units, villages),
-      out: stacksOf(out),
-      in: stacksOf(inn),
+      summary: summary(units, villages, sent, received),
+      out: sent,
+      in: received,
+      forms: { out: /** @type {any} */ (out.first).form ?? null, in: /** @type {any} */ (inn.first).form ?? null },
       own: new Map(villages.map((v) => [v.id, { id: v.id, name: v.name, x: v.x, y: v.y }])),
       villages: villages.length,
       time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,

@@ -13,7 +13,7 @@ import { withSitter } from '../../shared/urls.js';
 const queue = (w.__ttoQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
 
 const base = twAdapter(w, { label: '[Troop Overview]', queue });
-export const { register, storage, market, fetchText, showDialog, isMobile } = base;
+export const { register, storage, market, fetchText, showDialog, isMobile, toast } = base;
 
 /** Facts about the session the script needs. */
 export function env() {
@@ -39,3 +39,20 @@ export const infoUrl = (screen, id) => withSitter(`${base.linkBase()}${screen}&i
 
 /** Link to one of your own villages' overview. @param {number} id */
 export const ownVillageUrl = (id) => withSitter(`/game.php?village=${id}&screen=overview`, base.gd().player || {});
+
+/**
+ * Submit the game's own recall form once (the action read from the troop overview: it
+ * carries the csrf token). Queued, NEVER retried: a POST is never sent twice. Resolves with
+ * the status and the page the game answered with (after its redirect); never rejects
+ * (no answer = status 0).
+ * @param {string} action @param {Array<[string, string]>} fields
+ * @returns {Promise<{ status: number, html: string }>}
+ */
+export function postForm(action, fields) {
+  const url = withSitter(action, base.gd().player || {});
+  return queue.add(() =>
+    fetch(url, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(fields) })
+      .then(async (res) => ({ status: res.status, html: await res.text() }))
+      .catch(() => ({ status: 0, html: '' })),
+  { retry: false });
+}

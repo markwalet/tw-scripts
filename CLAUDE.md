@@ -82,7 +82,10 @@ src/
     core/parse-units.js  units_table: units from header images, complete = 5 rows per
                    village by position, away/support_detail = stacks (recall id, other
                    village, owner, tribe, distance, units)
-    core/troops.js pop per unit, summary, groupStacks (player/tribe/village/own) + search
+    core/troops.js pop per unit, summary (own total = home + own villages + others + in
+                   transit: TW's "total" row counts own-to-own support twice), groupStacks
+                   (player/tribe/village/own) + search, villagesOf (totals per village)
+    core/recall.js the page's form -> fields (units_back[v][]=stack id), outcome by stack id
     ui/popup.js    summary table + tabs + filters; only the list re-renders on input
   test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
                    overview (away_detail, support_detail, complete)

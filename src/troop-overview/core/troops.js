@@ -25,22 +25,36 @@ const add = (a, b) => a.map((x, i) => x + b[i]);
 export const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 /**
- * The account's troops: own at home, outside (supporting), in transit, own total, and the
- * support others (and your own villages) have in your villages.
+ * The account's troops. Own: at home, standing in your other villages, supporting other
+ * players, in transit, total (the first four add up to it). Plus the support other players
+ * have in your villages. Own-to-own support counts once, as own (never as received).
  * @param {Unit[]} units @param {Array<Place & VillageTroops>} villages
+ * @param {Stack[]} out  support sent (away_detail) @param {Stack[]} inn  support in your villages (support_detail)
  */
-export function summary(units, villages) {
+export function summary(units, villages, out, inn) {
   const zero = units.map(() => 0);
   /** @param {(v: Place & VillageTroops) => Counts} pick */
   const sum = (pick) => villages.reduce((acc, v) => add(acc, pick(v)), zero);
+  /** @param {Stack[]} stacks */
+  const stacked = (stacks) => stacks.reduce((acc, s) => add(acc, s.units), zero);
+  const home = sum((v) => v.home);
+  const away = sum((v) => v.away);
+  const moving = sum((v) => v.moving);
+  const ownVillages = stacked(out.filter((s) => !s.owner));
   const rows = {
-    home: sum((v) => v.home),
-    away: sum((v) => v.away),
-    moving: sum((v) => v.moving),
-    total: sum((v) => v.total),
-    received: sum((v) => v.there.map((n, i) => Math.max(0, n - v.home[i]))),
+    home,
+    ownVillages,
+    // The rest of what is outside: the overview's own number, so the rows add up to total.
+    others: away.map((n, i) => Math.max(0, n - ownVillages[i])),
+    moving,
+    // NOT the overview's "total" row: that counts own troops standing in another own
+    // village twice, at the sender (outside) and again at the village they stand in
+    // (verified on enc1: the difference is exactly that support, per village).
+    total: home.map((n, i) => n + away[i] + moving[i]),
+    received: stacked(inn.filter((s) => s.owner)),
   };
-  return Object.fromEntries(Object.entries(rows).map(([k, counts]) => [k, { counts, pop: popOf(units, counts) }]));
+  return /** @type {Record<keyof typeof rows, { counts: Counts, pop: number }>} */ (
+    Object.fromEntries(Object.entries(rows).map(([k, counts]) => [k, { counts, pop: popOf(units, counts) }])));
 }
 
 /** @typedef {'player' | 'tribe' | 'village' | 'own'} GroupBy */
@@ -111,4 +125,51 @@ function groupOf(s, by, own) {
   }
   if (!s.owner) return { key: 'own', label: '', sub: '', link: null };
   return { key: `p${s.owner.id}`, label: s.owner.name, sub: s.tribe ? s.tribe.tag : '', link: { screen: 'info_player', id: s.owner.id } };
+}
+
+/**
+ * @typedef {{ other: Place, owner: Stack['owner'], tribe: Stack['tribe'], stacks: Stack[], counts: Counts, pop: number }} VillageTotal
+ *   one village on the other end, all stacks there summed (the level under a group: you
+ *   see a village's total, not the own villages that make it up)
+ */
+
+/**
+ * The stacks summed per village on the other end, biggest first.
+ * @param {Stack[]} stacks @param {Unit[]} units @returns {VillageTotal[]}
+ */
+export function villagesOf(stacks, units) {
+  /** @type {Map<number, VillageTotal>} */
+  const byId = new Map();
+  for (const s of stacks) {
+    const v = byId.get(s.other.id) ?? { other: s.other, owner: s.owner, tribe: s.tribe, stacks: [], counts: units.map(() => 0), pop: 0 };
+    v.stacks.push(s);
+    v.counts = add(v.counts, s.units);
+    byId.set(s.other.id, v);
+  }
+  return [...byId.values()].map((v) => ({ ...v, pop: popOf(units, v.counts) })).sort((a, b) => b.pop - a.pop || placeLabel(a.other).localeCompare(placeLabel(b.other)));
+}
+
+/**
+ * The summary after recalling (`out`: from outside to in transit) or sending back (`in`:
+ * other players' support no longer in your villages) these stacks. Nothing else is known
+ * until a refresh.
+ * @param {Unit[]} units @param {ReturnType<typeof summary>} sum @param {Stack[]} stacks @param {'out' | 'in'} dir
+ */
+export function afterRecall(units, sum, stacks, dir) {
+  /** @param {Stack[]} list */
+  const moved = (list) => list.reduce((acc, s) => add(acc, s.units), units.map(() => 0));
+  /** @param {Counts} c @param {Counts} m @param {number} sign */
+  const row = (c, m, sign) => {
+    const counts = c.map((n, i) => Math.max(0, n + sign * m[i]));
+    return { counts, pop: popOf(units, counts) };
+  };
+  if (dir === 'in') return { ...sum, received: row(sum.received.counts, moved(stacks.filter((s) => s.owner)), -1) };
+  const own = moved(stacks.filter((s) => !s.owner));
+  const others = moved(stacks.filter((s) => s.owner));
+  return {
+    ...sum,
+    ownVillages: row(sum.ownVillages.counts, own, -1),
+    others: row(sum.others.counts, others, -1),
+    moving: row(sum.moving.counts, moved(stacks), 1),
+  };
 }

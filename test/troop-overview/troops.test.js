@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseCombined, parseSupport } from '../../src/troop-overview/core/parse-units.js';
-import { summary, groupStacks, popOf, fmt, matches } from '../../src/troop-overview/core/troops.js';
+import { summary, groupStacks, popOf, fmt, matches, villagesOf, afterRecall } from '../../src/troop-overview/core/troops.js';
+import { recallFields, recallOutcome } from '../../src/troop-overview/core/recall.js';
 
 const fixture = (f) => readFileSync(new URL(`../fixtures/troop-overview/${f}`, import.meta.url), 'utf8');
 const away = parseSupport(fixture('away-detail.html'));
@@ -20,13 +21,27 @@ test('fmt: thousands dot', () => {
   assert.equal(fmt(12), '12');
 });
 
-test('summary: sums own home / away / moving / total; received = in the village minus own', () => {
+test('summary: own support from the stacks; received = only other players', () => {
   const c = parseCombined(fixture('complete.html'));
   const v = c.entries.map(([, x]) => x);
-  const s = summary(c.units, v);
+  const inn = parseSupport(fixture('support-detail.html')).entries.flatMap(([, e]) => e.stacks);
+  const s = summary(c.units, v, stacks, inn);
   assert.deepEqual(s.home.counts, v[0].home.map((n, i) => n + v[1].home[i]));
-  assert.equal(s.home.pop, popOf(c.units, s.home.counts));
-  assert.deepEqual(s.received.counts, v[0].there.map((n, i) => n - v[0].home[i] + v[1].there[i] - v[1].home[i]));
+  assert.deepEqual(s.ownVillages.counts, stacks.filter((x) => !x.owner).reduce((a, x) => a.map((n, i) => n + x.units[i]), c.units.map(() => 0)));
+  // The fixture's support in own villages all comes from own villages: nothing received.
+  assert.ok(inn.length > 0 && inn.every((x) => !x.owner));
+  assert.equal(s.received.pop, 0);
+});
+
+test("summary: the overview's total row counts own-to-own support twice; ours does not", () => {
+  const units = [{ key: 'spear', img: '', title: '' }];
+  const village = (id, home, away, total) => ({ id, name: '', x: 0, y: 0, home: [home], there: [home], away: [away], moving: [0], total: [total] });
+  // 100 spears of village 1 stand in village 2: TW shows them outside at 1 AND in 2's total.
+  const vs = [village(1, 0, 100, 100), village(2, 50, 0, 150)];
+  const out = [{ id: 9, at: 1, other: { id: 2, name: '', x: 0, y: 0 }, owner: null, tribe: null, distance: 1, units: [100] }];
+  const s = summary(units, vs, out, []);
+  assert.deepEqual([s.home.pop, s.ownVillages.pop, s.others.pop, s.total.pop], [50, 100, 0, 150]);
+  assert.equal(s.total.pop, s.home.pop + s.ownVillages.pop + s.others.pop + s.moving.pop);
 });
 
 test('groupStacks by player: one group per owner, biggest first; own villages are their own group (label "")', () => {
@@ -49,7 +64,7 @@ test('groupStacks by tribe: players of one tribe together', () => {
 
 test('groupStacks by own village: where it was sent from', () => {
   const { groups } = groupStacks(stacks, { by: 'own', units, own });
-  assert.deepEqual(groups.map((g) => g.key).sort(), ['o2007', 'o2009']);
+  assert.deepEqual(groups.map((g) => g.key).sort(), ['o2008', 'o2009']);
 });
 
 test('search: every word must match, over player, tribe, village and coordinates', () => {
@@ -64,4 +79,51 @@ test('unit filter: only stacks holding that unit', () => {
   const r = groupStacks(stacks, { by: 'player', units, own, unit: 'spear' });
   assert.ok(r.stacks > 0);
   for (const g of r.groups) for (const s of g.stacks) assert.ok(s.units[0] > 0);
+});
+
+test('villagesOf: one row per village on the other end, its stacks summed, biggest first', () => {
+  const c = stacks.filter((x) => x.owner?.name === 'Player C');
+  const twice = [...c, { ...c[0], id: 1, at: 1 }]; // a second own village supporting the same village
+  const rows = villagesOf(twice, units);
+  assert.equal(rows.length, 2);
+  const top = rows.find((r) => r.other.id === c[0].other.id);
+  assert.equal(top.stacks.length, 2);
+  assert.deepEqual(top.counts, c[0].units.map((n) => n * 2));
+  assert.ok(rows[0].pop >= rows[1].pop);
+});
+
+test('afterRecall: recalled support goes from outside to in transit; sent back support leaves received', () => {
+  const s = { home: { counts: [0], pop: 0 }, ownVillages: { counts: [10], pop: 10 }, others: { counts: [100], pop: 100 }, moving: { counts: [5], pop: 5 }, total: { counts: [115], pop: 115 }, received: { counts: [40], pop: 40 } };
+  const u = [{ key: 'spear', img: '', title: '' }];
+  const mine = { owner: null, units: [10] };
+  const theirs = { owner: { id: 1, name: 'A' }, units: [30] };
+  const r = afterRecall(u, s, [mine, theirs], 'out');
+  assert.deepEqual([r.ownVillages.pop, r.others.pop, r.moving.pop, r.total.pop], [0, 70, 45, 115]);
+  assert.equal(afterRecall(u, s, [theirs], 'in').received.pop, 10);
+});
+
+const form = parseSupport(fixture('away-detail.html')).form;
+
+test("recallFields: the game's own form: units_back[<own village>][] = stack id per stack, then its submit button", () => {
+  const two = stacks.slice(0, 2);
+  assert.deepEqual(recallFields(form, two), [
+    [`units_back[${two[0].at}][]`, String(two[0].id)],
+    [`units_back[${two[1].at}][]`, String(two[1].id)],
+    ['submit_units_back', 'Withdraw'],
+  ]);
+});
+
+test('recallOutcome: the answer is the troop overview without those stacks -> ok', () => {
+  const html = fixture('away-detail.html');
+  const gone = stacks.slice(0, 1);
+  const without = html.replace(new RegExp(`value="${gone[0].id}"`), 'value="0"');
+  assert.deepEqual(recallOutcome({ status: 200, html: without }, gone), { ok: true });
+});
+
+test('recallOutcome: still listed / error box / not the overview / HTTP error -> not ok, with why', () => {
+  const html = fixture('away-detail.html');
+  assert.deepEqual(recallOutcome({ status: 200, html }, stacks.slice(0, 1)), { ok: false, reason: 'still' });
+  assert.deepEqual(recallOutcome({ status: 200, html: `<div class="error_box">\n  <b>Not</b> possible\n</div>${html}` }, stacks), { ok: false, reason: 'game', message: 'Not possible' });
+  assert.deepEqual(recallOutcome({ status: 200, html: '<html>bot protection</html>' }, stacks), { ok: false, reason: 'unknown' });
+  assert.deepEqual(recallOutcome({ status: 503, html: '' }, stacks), { ok: false, reason: 'http', message: 'HTTP 503' });
 });

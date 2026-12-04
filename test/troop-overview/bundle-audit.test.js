@@ -1,6 +1,6 @@
 // Review audit of the SHIPPED Troop Overview: bundles it in memory with the real build
-// options and checks what reviewers read: TribalWars only, read-only, every request through
-// the 200 ms queue, the reviewer banner on top, not minified.
+// options and checks what reviewers read: TribalWars only, one POST (the game's own recall
+// form, never retried), every request through the 200 ms queue, the banner, not minified.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { troopsOptions } from '../../build.mjs';
@@ -19,10 +19,12 @@ test('troops bundle audit: no URL or host outside TribalWars, only /game.php', (
   assert.deepEqual([...new Set(paths)].sort(), ['/game.php']);
 });
 
-test('troops bundle audit: read-only: one GET call site through the 200 ms queue, no POST', () => {
-  assert.equal(count(/\bfetch\(/g), 1, 'fetch call sites');
-  assert.equal(count(/TribalWars\.post\(|method:\s*["']POST/gi), 0, 'no POST');
-  assert.equal(count(/\bqueue\d*\.add\(/g), 1, 'queued call sites (fetchText)');
+test('troops bundle audit: one GET and one POST (the recall form), both through the 200 ms queue, the POST never retried', () => {
+  assert.equal(count(/\bfetch\(/g), 2, 'fetch call sites (GET + recall POST)');
+  assert.equal(count(/method:\s*["']POST["']/g), 1, 'one POST');
+  assert.equal(count(/TribalWars\.post\(/g), 0, 'no TribalWars.post');
+  assert.equal(count(/\bqueue\d*\.add\(/g), 2, 'queued call sites (fetchText + postForm)');
+  assert.match(bundle, /method:\s*["']POST["'][\s\S]{0,300}\{\s*retry:\s*false\s*\}/, 'the POST is queued with retry off');
   const q = /createQueue\(\{([^}]*)\}\)/.exec(bundle.slice(bundle.indexOf('// src/troop-overview/adapter/tw.js')));
   assert.ok(q, 'troops queue');
   assert.ok(+(/minIntervalMs:\s*(\d+)/.exec(q[1])?.[1] ?? 0) >= 200, `queue spacing >= 200 ms: ${q[1]}`);
@@ -30,7 +32,7 @@ test('troops bundle audit: read-only: one GET call site through the 200 ms queue
 
 test('troops bundle audit: reviewer banner on top, one IIFE, readable', () => {
   const banner = bundle.slice(0, bundle.indexOf('"use strict"'));
-  for (const s of ['Troop Overview', 'Read-only', '5 requests/s', 'No external calls']) assert.ok(banner.includes(s), `banner mentions "${s}"`);
+  for (const s of ['Troop Overview', 'One click = one request', 'only when you click', '5 requests/s', 'No external calls']) assert.ok(banner.includes(s), `banner mentions "${s}"`);
   assert.ok(banner.trimEnd().endsWith('(() => {') && bundle.trimEnd().endsWith('})();'), 'wrapped in one IIFE');
   assert.ok(!/^(?:import|export)\b|import\.meta|^await\b/m.test(bundle), 'no module syntax');
   new Function(bundle);
