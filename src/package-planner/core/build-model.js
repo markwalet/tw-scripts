@@ -7,7 +7,7 @@ import { buildChain } from './build-chain.js';
 import { templateId } from './parse-am.js';
 import { perHour, CLASSIC_BASE_PRODUCTION } from './model.js';
 
-/** @typedef {import('./parse-prod.js').ProdVillage} ProdVillage */
+/** @typedef {import('../../shared/parse-prod.js').ProdVillage} ProdVillage */
 /** @typedef {import('./parse-buildings.js').BuildingsRow} BuildingsRow */
 /** @typedef {import('./parse-am.js').AmVillage} AmVillage */
 /** @typedef {import('./parse-am.js').Template} Template */

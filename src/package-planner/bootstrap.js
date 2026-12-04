@@ -10,7 +10,7 @@ import { resolveLang, makeTranslator, fill } from './core/i18n.js';
 import { parseWorldConfig, RES } from './core/world-config.js';
 import { checkPreconditions } from './core/preconditions.js';
 import { loadOverview } from '../shared/load-overview.js';
-import { prodEntries } from './core/parse-prod.js';
+import { prodEntries } from '../shared/parse-prod.js';
 import { buildingsEntries } from './core/parse-buildings.js';
 import { loadIncoming } from './core/parse-incoming.js';
 import { storableNow } from './core/storable.js';
@@ -68,7 +68,7 @@ const popup = createPopup({
 
 /**
  * Wood, clay and iron at home across the villages read (the summary's total line).
- * @param {import('./core/parse-prod.js').ProdVillage[]} villages
+ * @param {import('../shared/parse-prod.js').ProdVillage[]} villages
  */
 const totalsOf = (villages) => RES.map((k) => villages.reduce((sum, v) => sum + v[k], 0));
 
@@ -238,7 +238,7 @@ async function calculate() {
  * resources for each village's next steps up to the target.
  * @param {{
  *   cfg: NonNullable<typeof config>,
- *   prod: { byId: Map<number, import('./core/parse-prod.js').ProdVillage> },
+ *   prod: { byId: Map<number, import('../shared/parse-prod.js').ProdVillage> },
  *   buildings: { byId: Map<number, import('./core/parse-buildings.js').BuildingsRow> },
  *   incoming: { byId: Map<number, [number, number, number]> },
  *   senders: Set<number> | null, receivers: Set<number> | null, warnings: string[],

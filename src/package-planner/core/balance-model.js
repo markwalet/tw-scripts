@@ -10,7 +10,7 @@ import { perHour, CLASSIC_BASE_PRODUCTION } from './model.js';
 
 /**
  * @param {{
- *   villages: import('./parse-prod.js').ProdVillage[],
+ *   villages: import('../../shared/parse-prod.js').ProdVillage[],
  *   buildings: Map<number, import('./parse-buildings.js').BuildingsRow>,
  *   incoming?: Map<number, Res>,
  *   senders?: Set<number> | null,

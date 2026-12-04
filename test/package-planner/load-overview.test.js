@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadOverview } from '../../src/shared/load-overview.js';
-import { prodEntries } from '../../src/package-planner/core/parse-prod.js';
+import { prodEntries } from '../../src/shared/parse-prod.js';
 
 const fixture = readFileSync(new URL('../fixtures/package-planner/prod.html', import.meta.url), 'utf8');
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseProd } from '../../src/package-planner/core/parse-prod.js';
+import { parseProd } from '../../src/shared/parse-prod.js';
 import { buildingsEntries } from '../../src/package-planner/core/parse-buildings.js';
 import { parseBuildingInfo } from '../../src/package-planner/core/building-info.js';
 import { buildInput } from '../../src/package-planner/core/build-model.js';
