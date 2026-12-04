@@ -1,6 +1,6 @@
 # CLAUDE.md — working in tw-scripts
 
-TribalWars scripts. Two of them live here:
+TribalWars scripts. Three of them live here:
 
 - **timetool2** — attack-timing aid (NL), a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
@@ -51,6 +51,12 @@ src/
     i18n.js        createI18n({tables, marketToLang}) -> translator + market->lang
     html.js        parseHtml() -> light element tree + find/findAll/textOf/intOf. Pure (no
                    DOM), so page parsers unit-test in Node against saved pages
+    overview.js    premium overview header keys, village count, paging, group menu
+    load-overview.js  page=-1 then paged, merged by village id (`first` = page 1 parsed)
+    urls.js        withSitter(): `&t=` on our own GETs/links when sitting
+    tw-adapter.js  twAdapter(w, {label, queue}): register/storage/market/fetchText/
+                   showDialog/toast. NOT pure: touches TW only through the `w` and queue
+                   each script's adapter/tw.js hands in (the cast stays there)
   package-planner/ the Noble Package Planner (entry -> dist/package-planner.js)
     bootstrap.js   entry: register, popup, preconditions; Calculate: overviews -> solve
                    (after a paint) -> cards
@@ -71,6 +77,15 @@ src/
                    balance-solver (no warehouse full before the next run; one min-cost flow)
     ui/popup.js    layout B; Dialog shown once, renders swap the host's children
     ui/settings-panel.js  collapsed settings line + edit table; saves on every change
+  troop-overview/  the Troop Overview (entry -> dist/troop-overview.js)
+    adapter/tw.js  own `w` cast + queue; troop overview URLs, info/village links
+    core/parse-units.js  units_table: units from header images, complete = 5 rows per
+                   village by position, away/support_detail = stacks (recall id, other
+                   village, owner, tribe, distance, units)
+    core/troops.js pop per unit, summary, groupStacks (player/tribe/village/own) + search
+    ui/popup.js    summary table + tabs + filters; only the list re-renders on input
+  test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
+                   overview (away_detail, support_detail, complete)
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
                    pages (prod, buildings) + real public world configs (classic, coin)
                    + enc1's public building config (building-info.xml)

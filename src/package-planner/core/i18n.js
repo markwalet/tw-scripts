@@ -2,7 +2,7 @@
 // a language is only a table entry). Translator logic is shared/i18n.js.
 // `{name}` placeholders are filled by `fill()`.
 
-import { createI18n } from '../../shared/i18n.js';
+import { createI18n, fill } from '../../shared/i18n.js';
 import { fmt } from './plan-view.js';
 
 const STRINGS = {
@@ -163,12 +163,7 @@ const i18n = createI18n({ tables: STRINGS, marketToLang: {} });
 
 export const { resolveLang, makeTranslator } = i18n;
 
-/**
- * Fill `{name}` placeholders.
- * @param {string} template
- * @param {Record<string, string | number>} vars
- */
-export const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+export { fill };
 
 /**
  * A counted label: `key` with `{n}` filled, or its `keyOne` variant for exactly 1.

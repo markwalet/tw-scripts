@@ -1,0 +1,41 @@
+// troop-overview/adapter/tw.js — the ONLY Troop Overview module that names TribalWars
+// globals and endpoints. When TW changes something, this is the one file to fix. All
+// untyped global access goes through this single cast (checkJs covers the rest).
+const w = /** @type {any} */ (window);
+
+import { createQueue } from '../../shared/queue.js';
+import { twAdapter } from '../../shared/tw-adapter.js';
+import { withSitter } from '../../shared/urls.js';
+
+// Every request goes through ONE throttled queue: starts >= 200 ms apart (<= 5/s). Kept on
+// window so running the script again shares it: still <= 5/s.
+/** @type {ReturnType<typeof createQueue>} */
+const queue = (w.__ttoQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
+
+const base = twAdapter(w, { label: '[Troop Overview]', queue });
+export const { register, storage, market, fetchText, showDialog, isMobile } = base;
+
+/** Facts about the session the script needs. */
+export function env() {
+  const g = base.gd();
+  const villages = parseInt(g.player?.villages, 10);
+  return {
+    world: String(g.world ?? ''),
+    premium: base.premium(),
+    villages: Number.isFinite(villages) ? villages : null,
+  };
+}
+
+/**
+ * The premium troop overview. TW remembers the last type asked for: `complete` is read
+ * last, so the player's own overview opens on "combined" afterwards.
+ * @param {'complete' | 'away_detail' | 'support_detail'} type
+ * @param {number} page  -1 = all on one page
+ */
+export const unitsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=units&type=${type}&group=0&page=${page}`;
+
+/** Link to an info page (player, tribe, village); `&t=` when sitting. @param {string} screen @param {number} id */
+export const infoUrl = (screen, id) => withSitter(`${base.linkBase()}${screen}&id=${id}`, base.gd().player || {});
+
+/** Link to one of your own villages' overview. @param {number} id */
+export const ownVillageUrl = (id) => withSitter(`/game.php?village=${id}&screen=overview`, base.gd().player || {});

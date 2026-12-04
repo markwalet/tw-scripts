@@ -1,0 +1,69 @@
+// troop-overview/bootstrap.js — entry point of the Troop Overview. Runs on any page:
+// reads the premium troop overview (combined, own support elsewhere, support in own
+// villages; read-only GETs through the throttled queue) and shows where the troops are.
+
+import * as tw from './adapter/tw.js';
+import { resolveLang, makeTranslator } from './core/i18n.js';
+import { loadOverview } from '../shared/load-overview.js';
+import { parseCombined, parseSupport } from './core/parse-units.js';
+import { summary } from './core/troops.js';
+import { createPopup } from './ui/popup.js';
+
+const t = makeTranslator(resolveLang('auto', tw.market()));
+
+// SCRIPT LIBRARY AUTHOR: the name and contact e-mail TW's ScriptAPI shows for this script.
+const AUTHOR = { name: 'markwalet', email: 'scripts@tw-tracker.net' };
+
+tw.register(t('scriptName'), true, AUTHOR.name, AUTHOR.email);
+
+const env = tw.env();
+let busy = false;
+
+const popup = createPopup({
+  t,
+  show: tw.showDialog,
+  mobile: tw.isMobile(),
+  infoUrl: tw.infoUrl,
+  ownVillageUrl: tw.ownVillageUrl,
+  onRefresh: () => load(),
+});
+
+/** @param {'complete' | 'away_detail' | 'support_detail'} type @param {typeof parseCombined | typeof parseSupport} parse */
+const read = (type, parse) =>
+  loadOverview({ fetchPage: (p) => tw.fetchText(tw.unitsUrl(type, p)), parse: /** @type {any} */ (parse), expected: env.villages, label: type });
+
+async function load() {
+  if (busy) return;
+  busy = true;
+  popup.render({ status: 'loading' });
+  try {
+    const [out, inn, combined] = await Promise.all([read('away_detail', parseSupport), read('support_detail', parseSupport), read('complete', parseCombined)]);
+    const units = /** @type {import('./core/parse-units.js').Unit[]} */ (combined.first.units);
+    const villages = /** @type {Array<import('./core/parse-units.js').Place & import('./core/parse-units.js').VillageTroops>} */ ([...combined.byId.values()]);
+    const stacksOf = (/** @type {typeof out} */ r) => [...r.byId.values()].flatMap((e) => /** @type {any} */ (e).stacks);
+    const warnings = [...out.warnings, ...inn.warnings, ...combined.warnings];
+    // One unit order everywhere (the three pages share it; say so if TW ever differs).
+    const keys = (/** @type {any} */ r) => r.first.units.map((/** @type {{ key: string }} */ u) => u.key).join();
+    if (keys(out) !== keys(combined) || keys(inn) !== keys(combined)) warnings.push('unit columns differ between the troop overview pages');
+    const now = new Date();
+    popup.render({
+      status: 'done',
+      units,
+      summary: summary(units, villages),
+      out: stacksOf(out),
+      in: stacksOf(inn),
+      own: new Map(villages.map((v) => [v.id, { id: v.id, name: v.name, x: v.x, y: v.y }])),
+      villages: villages.length,
+      time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+      warnings,
+    });
+  } catch (err) {
+    console.error('[Troop Overview]', err);
+    popup.render({ status: 'error' });
+  } finally {
+    busy = false;
+  }
+}
+
+if (!env.premium) popup.render({ status: 'refused', reason: t('noPremium') });
+else load();

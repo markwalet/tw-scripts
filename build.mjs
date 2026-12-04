@@ -1,6 +1,7 @@
-// Build: bundle src/ into two single, NON-minified, readable scripts (each one IIFE):
+// Build: bundle src/ into three single, NON-minified, readable scripts (each one IIFE):
 //   dist/timetool2.js        (entry src/bootstrap.js)
 //   dist/package-planner.js  (entry src/package-planner/bootstrap.js)
+//   dist/troop-overview.js   (entry src/troop-overview/bootstrap.js)
 // Readable output is a hard requirement — TW reviewers read the hosted files.
 // JSDoc type comments are stripped automatically (esbuild re-prints the AST and drops
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
@@ -109,9 +110,33 @@ export const plannerOptions = {
   },
 };
 
+// Bundled flat inside our own wrapper, like the planner.
+/** @type {import('esbuild').BuildOptions} */
+export const troopsOptions = {
+  ...common,
+  format: 'esm',
+  entryPoints: [resolve(__dirname, 'src/troop-overview/bootstrap.js')],
+  outfile: resolve(__dirname, 'dist/troop-overview.js'),
+  footer: { js: '})();' },
+  banner: {
+    js: [
+      `// Troop Overview — TribalWars. Shows where your troops are: at home, supporting`,
+      `// (which villages, which players and tribes), in transit, and the support standing in`,
+      `// your villages; grouped, searchable and filterable by unit.`,
+      `// Read-only: three GETs of the premium troop overview (combined, support sent, support`,
+      `// received) to this TribalWars world, through one queue of <= 5 requests/s. It sends,`,
+      `// recalls, clicks or stores nothing. No external calls.`,
+      `// Built from source; do not edit dist/ by hand.`,
+      `(() => {`,
+      `"use strict";`,
+    ].join('\n'),
+  },
+};
+
 const builds = [
   { name: `dist/timetool2.js (renderer: ${rendererArg})`, options: timetool2 },
   { name: 'dist/package-planner.js', options: plannerOptions },
+  { name: 'dist/troop-overview.js', options: troopsOptions },
 ];
 
 // Imported (the bundle audit test) -> only export the options; run as a script -> build.

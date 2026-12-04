@@ -42,6 +42,7 @@ export async function loadOverview({ fetchPage, parse, expected = null, label = 
 
   return {
     byId,
+    first,      // the first page as parsed: what a parser reads besides the entries
     groups: first.groups,
     warnings,
   };
