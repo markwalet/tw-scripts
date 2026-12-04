@@ -43,7 +43,6 @@ const CSS = `
 .tto-root .tto-head .tto-muted{flex:1}
 .tto-root .tto-muted{color:#7d5a29;font-size:11px}
 .tto-root .tto-error{background:#f8d8d0;border:1px solid #b5482b;padding:6px 8px;margin:6px 0}
-.tto-root .tto-done{background:#e2efd5;border:1px solid #5c8a3a;padding:6px 8px;margin:6px 0}
 .tto-root .tto-warn{margin:6px 0;padding-left:18px;color:#7d3a00;font-size:11px}
 .tto-root table.vis{width:100%}
 .tto-root .tto-sum td,.tto-root .tto-sum th{text-align:right;white-space:nowrap;padding:2px 4px}
@@ -84,11 +83,12 @@ const CSS = `
  *   infoUrl: (screen: string, id: number) => string,
  *   ownVillageUrl: (id: number) => string,
  *   toast: (msg: string) => void,
+ *   errorToast: (msg: string) => void,
  *   onRefresh: () => void,
  *   recall: (form: RecallForm, stacks: Stack[]) => Promise<RecallOutcome>,
  * }} deps
  */
-export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, onRefresh, recall }) {
+export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, errorToast, onRefresh, recall }) {
   injectStyle('tto-style', CSS);
   const host = h('div', { className: `tto-root${mobile ? ' tto-mobile' : ''}` });
   let shown = false;
@@ -105,8 +105,6 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, on
     busy: false,
     /** When "all shown" was clicked once (0 = not armed). */
     armed: 0,
-    /** @type {{ ok: boolean, text: string } | null} the last recall's result */
-    message: /** @type {{ ok: boolean, text: string } | null} */ (null),
   };
   /** @type {View} */
   let view = { status: 'loading' };
@@ -143,7 +141,6 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, on
     if (state.busy || view !== v) return;
     state.busy = true;
     state.armed = 0;
-    state.message = null;
     const dir = state.dir;
     const villages = new Set(stacks.map((s) => s.other.id)).size;
     let answered = false;
@@ -155,15 +152,14 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, on
       answered = true;
       if (o.ok) {
         const gone = new Set(stacks.map((s) => s.id));
-        // Only the read it was sent from (a refresh since then already shows it).
+        // Only the read it was sent from (a refresh since then already shows it). Support
+        // between your own villages is on both tabs (same stack id): gone from both.
         if (view === v) {
-          view = { ...v, [dir]: v[dir].filter((s) => !gone.has(s.id)), summary: afterRecall(v.units, v.summary, stacks, dir) };
+          view = { ...v, out: v.out.filter((s) => !gone.has(s.id)), in: v.in.filter((s) => !gone.has(s.id)), summary: afterRecall(v.units, v.summary, stacks, dir) };
         }
-        const text = fill(t('recalled'), { action: form.submitLabel, villages: fmt(villages), stacks: fmt(stacks.length) });
-        state.message = { ok: true, text };
-        toast(text);
+        toast(fill(t('recalled'), { action: form.submitLabel, villages: fmt(villages), stacks: fmt(stacks.length) }));
       } else {
-        state.message = { ok: false, text: o.reason === 'game' && o.message ? o.message : t(`recallFailed_${o.reason}`) };
+        errorToast(o.reason === 'game' && o.message ? o.message : t(`recallFailed_${o.reason}`));
       }
       done();
     });
@@ -192,7 +188,7 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, on
   function controls(v) {
     const reset = () => { state.open.clear(); state.armed = 0; };
     const tab = (/** @type {'out' | 'in'} */ dir, /** @type {string} */ key, /** @type {number} */ n) =>
-      h('button', { className: `btn${state.dir === dir ? ' tto-on' : ''}`, type: 'button', text: fill(t(key), { n: fmt(n) }), on: { click: () => { state.dir = dir; reset(); state.message = null; render(view); } } });
+      h('button', { className: `btn${state.dir === dir ? ' tto-on' : ''}`, type: 'button', text: fill(t(key), { n: fmt(n) }), on: { click: () => { state.dir = dir; reset(); render(view); } } });
     const select = (/** @type {Array<[string, string]>} */ options, /** @type {string} */ value, /** @type {(v: string) => void} */ set) =>
       h('select', { on: { change: (/** @type {Event} */ e) => { set(/** @type {HTMLSelectElement} */ (e.target).value); reset(); renderList(); } } },
         options.map(([val, label]) => h('option', { value: val, selected: val === value ? 'selected' : null, text: label })));
@@ -246,7 +242,6 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, on
       }
     }
     listEl.replaceChildren(
-      state.message ? h('div', { className: state.message.ok ? 'tto-done' : 'tto-error', text: state.message.text }) : '',
       h('div', { className: 'tto-bar' }, [
         h('span', { className: 'tto-muted', text: fill(t('found'), { groups: fmt(r.groups.length), villages: fmt(villages), pop: fmt(r.pop) }) }),
         allBtn,

@@ -100,6 +100,9 @@ test('afterRecall: recalled support goes from outside to in transit; sent back s
   const r = afterRecall(u, s, [mine, theirs], 'out');
   assert.deepEqual([r.ownVillages.pop, r.others.pop, r.moving.pop, r.total.pop], [0, 70, 45, 115]);
   assert.equal(afterRecall(u, s, [theirs], 'in').received.pop, 10);
+  // Own-to-own support sent back from the other tab: still own troops going home.
+  const back = afterRecall(u, s, [mine], 'in');
+  assert.deepEqual([back.ownVillages.pop, back.moving.pop, back.received.pop, back.total.pop], [0, 15, 40, 115]);
 });
 
 const form = parseSupport(fixture('away-detail.html')).form;
@@ -111,6 +114,10 @@ test("recallFields: the game's own form: units_back[<own village>][] = stack id 
     [`units_back[${two[1].at}][]`, String(two[1].id)],
     ['submit_units_back', 'Withdraw'],
   ]);
+});
+
+test('recallOutcome: the game redirected (as after its own button) -> ok, without reading a page', () => {
+  assert.deepEqual(recallOutcome({ status: 0, redirected: true, html: '' }, stacks), { ok: true });
 });
 
 test('recallOutcome: the answer is the troop overview without those stacks -> ok', () => {

@@ -23,11 +23,13 @@ export const recallFields = (form, stacks) => [
 ];
 
 /**
- * How the request ended, from the page the game answered with (it redirects back to the
- * troop overview). Checked by stack id, never by text.
- * @param {{ status: number, html: string }} res @param {Stack[]} stacks @returns {RecallOutcome}
+ * How the request ended. The game answers a processed form with a redirect (as after its
+ * own button): done. Without one, read the page it answered with: its error box, or the
+ * stacks still listed (by stack id, never by text).
+ * @param {{ status: number, redirected?: boolean, html: string }} res @param {Stack[]} stacks @returns {RecallOutcome}
  */
-export function recallOutcome({ status, html }, stacks) {
+export function recallOutcome({ status, redirected = false, html }, stacks) {
+  if (redirected) return { ok: true };
   if (status < 200 || status >= 300) return { ok: false, reason: 'http', message: `HTTP ${status}` };
   const err = /class="error_box[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(html);
   if (err) return { ok: false, reason: 'game', message: err[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() };

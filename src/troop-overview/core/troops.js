@@ -150,9 +150,9 @@ export function villagesOf(stacks, units) {
 }
 
 /**
- * The summary after recalling (`out`: from outside to in transit) or sending back (`in`:
- * other players' support no longer in your villages) these stacks. Nothing else is known
- * until a refresh.
+ * The summary after these stacks were recalled (own troops: from outside to in transit)
+ * or sent back (other players' support: no longer received). Own-to-own support is own
+ * troops either way, from whichever tab. Nothing else is known until a refresh.
  * @param {Unit[]} units @param {ReturnType<typeof summary>} sum @param {Stack[]} stacks @param {'out' | 'in'} dir
  */
 export function afterRecall(units, sum, stacks, dir) {
@@ -163,13 +163,14 @@ export function afterRecall(units, sum, stacks, dir) {
     const counts = c.map((n, i) => Math.max(0, n + sign * m[i]));
     return { counts, pop: popOf(units, counts) };
   };
-  if (dir === 'in') return { ...sum, received: row(sum.received.counts, moved(stacks.filter((s) => s.owner)), -1) };
   const own = moved(stacks.filter((s) => !s.owner));
-  const others = moved(stacks.filter((s) => s.owner));
+  const theirs = moved(stacks.filter((s) => s.owner));
+  const mine = dir === 'out' ? add(own, theirs) : own; // what of yours is now on the way home
   return {
     ...sum,
     ownVillages: row(sum.ownVillages.counts, own, -1),
-    others: row(sum.others.counts, others, -1),
-    moving: row(sum.moving.counts, moved(stacks), 1),
+    others: dir === 'out' ? row(sum.others.counts, theirs, -1) : sum.others,
+    moving: row(sum.moving.counts, mine, 1),
+    received: dir === 'in' ? row(sum.received.counts, theirs, -1) : sum.received,
   };
 }

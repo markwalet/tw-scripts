@@ -24,7 +24,7 @@ test('troops bundle audit: one GET and one POST (the recall form), both through 
   assert.equal(count(/method:\s*["']POST["']/g), 1, 'one POST');
   assert.equal(count(/TribalWars\.post\(/g), 0, 'no TribalWars.post');
   assert.equal(count(/\bqueue\d*\.add\(/g), 2, 'queued call sites (fetchText + postForm)');
-  assert.match(bundle, /method:\s*["']POST["'][\s\S]{0,300}\{\s*retry:\s*false\s*\}/, 'the POST is queued with retry off');
+  assert.match(bundle, /method:\s*["']POST["'][\s\S]{0,600}\{\s*retry:\s*false\s*\}/, 'the POST is queued with retry off');
   const q = /createQueue\(\{([^}]*)\}\)/.exec(bundle.slice(bundle.indexOf('// src/troop-overview/adapter/tw.js')));
   assert.ok(q, 'troops queue');
   assert.ok(+(/minIntervalMs:\s*(\d+)/.exec(q[1])?.[1] ?? 0) >= 200, `queue spacing >= 200 ms: ${q[1]}`);

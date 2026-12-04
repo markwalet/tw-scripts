@@ -28,6 +28,7 @@ const popup = createPopup({
   infoUrl: tw.infoUrl,
   ownVillageUrl: tw.ownVillageUrl,
   toast: tw.toast,
+  errorToast: tw.errorToast,
   onRefresh: () => load(),
   // One click = one request: the game's own form, with every stack the click covers.
   recall: (form, stacks) => tw.postForm(form.action, recallFields(form, stacks)).then((res) => recallOutcome(res, stacks)),

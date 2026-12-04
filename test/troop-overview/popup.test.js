@@ -43,13 +43,15 @@ function setup() {
   /** @type {HTMLElement | null} */
   let host = null;
   const calls = [];
+  const toasts = [];
   const popup = createPopup({
     t: makeTranslator('en'),
     show: (_id, el) => { host = el; },
     mobile: false,
     infoUrl: (s, id) => `/info/${s}/${id}`,
     ownVillageUrl: (id) => `/own/${id}`,
-    toast: () => {},
+    toast: (m) => toasts.push(['ok', m]),
+    errorToast: (m) => toasts.push(['error', m]),
     onRefresh: () => {},
     recall: async (form, stacks) => { calls.push({ form, ids: stacks.map((s) => s.id) }); return { ok: true }; },
   });
@@ -57,7 +59,7 @@ function setup() {
     status: 'done', units: c.units, summary: summary(c.units, villages, out, received), out, in: received,
     forms: { out: away.form, in: inn.form }, own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
   });
-  return { host: () => host, calls, out };
+  return { host: () => host, calls, toasts, out, received };
 }
 
 test('popup: one group row per player; opening one shows its villages (summed), not the own villages', () => {
@@ -71,7 +73,7 @@ test('popup: one group row per player; opening one shows its villages (summed), 
 });
 
 test('popup: "Withdraw all" on a group = ONE request with every stack of that group; they leave the list', async () => {
-  const { host, calls, out } = setup();
+  const { host, calls, toasts, out } = setup();
   const c = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group')).find((g) => g.textContent.includes('Player C'));
   const btn = all(c, (e) => e.tag === 'button')[0];
   assert.equal(btn.textContent, 'Withdraw all');
@@ -81,7 +83,8 @@ test('popup: "Withdraw all" on a group = ONE request with every stack of that gr
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].ids.sort(), out.filter((s) => s.owner?.name === 'Player C').map((s) => s.id).sort());
   assert.ok(!host().textContent.includes('Player C'));
-  assert.ok(host().textContent.includes('Withdraw: 2 villages (2 stacks)'));
+  assert.deepEqual(toasts, [['ok', 'Withdraw: 2 villages (2 stacks)']]); // TW's own toast, no box
+  assert.ok(!all(host(), (e) => (e.className || '').includes('tto-error')).length);
 });
 
 test('popup: "all shown" asks again first, then sends ONE request with everything shown', async () => {
@@ -111,4 +114,35 @@ test('popup: the summary has no "received" row when only own villages support ea
   const sum = all(host(), (e) => e.tag === 'table' && e.className.includes('tto-sum'))[0];
   assert.ok(sum.textContent.includes('In your other villages'));
   assert.ok(!sum.textContent.includes('Received from others'));
+});
+
+test('popup: support between your own villages withdrawn on "My support" also leaves "Support in my villages"', async () => {
+  const { host, calls, received } = setup();
+  const ownGroup = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group')).find((g) => g.textContent.includes('Your own villages'));
+  // Make the fixture's own-to-own stack the one standing in the other tab (same stack id).
+  click(all(ownGroup, (e) => e.tag === 'button')[0]);
+  await sleep(250);
+  const tabIn = buttons(host(), 'Support in my villages')[0];
+  assert.equal(calls.length, 1);
+  const before = received.length;
+  const left = received.filter((s) => !calls[0].ids.includes(s.id)).length;
+  assert.ok(tabIn.textContent.includes(`(${left})`), `${tabIn.textContent} (was ${before})`);
+});
+
+test('popup: a refused withdraw -> TW error toast, the stacks stay', async () => {
+  const away = parseSupport(fixture('away-detail.html'));
+  const c = parseCombined(fixture('complete.html'));
+  const out = away.entries.flatMap(([, e]) => e.stacks);
+  let host = null;
+  const toasts = [];
+  const popup = createPopup({
+    t: makeTranslator('en'), show: (_id, el) => { host = el; }, mobile: false, infoUrl: () => '', ownVillageUrl: () => '',
+    toast: (m) => toasts.push(['ok', m]), errorToast: (m) => toasts.push(['error', m]), onRefresh: () => {},
+    recall: async () => ({ ok: false, reason: 'game', message: 'Not possible' }),
+  });
+  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, own: new Map(), villages: 2, time: '', warnings: [] });
+  click(all(host, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0]);
+  await sleep(250);
+  assert.deepEqual(toasts, [['error', 'Not possible']]);
+  assert.equal(all(host, (e) => e.tag === 'tr' && e.className.includes('tto-group')).length, 5);
 });

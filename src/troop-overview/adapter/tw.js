@@ -15,6 +15,9 @@ const queue = (w.__ttoQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, mi
 const base = twAdapter(w, { label: '[Troop Overview]', queue });
 export const { register, storage, market, fetchText, showDialog, isMobile, toast } = base;
 
+/** TW's own error toast, shown a bit longer than a success. @param {string} msg */
+export const errorToast = (msg) => { if (w.UI && typeof w.UI.ErrorMessage === 'function') w.UI.ErrorMessage(msg, 5000); };
+
 /** Facts about the session the script needs. */
 export function env() {
   const g = base.gd();
@@ -42,17 +45,21 @@ export const ownVillageUrl = (id) => withSitter(`/game.php?village=${id}&screen=
 
 /**
  * Submit the game's own recall form once (the action read from the troop overview: it
- * carries the csrf token). Queued, NEVER retried: a POST is never sent twice. Resolves with
- * the status and the page the game answered with (after its redirect); never rejects
+ * carries the csrf token). Queued, NEVER retried: a POST is never sent twice. The game
+ * answers a processed form with a redirect back to the overview; that redirect is NOT
+ * followed (it would rebuild the whole overview, ~2 MB, just to show it). Resolves with
+ * `redirected`, or the status and page when the game answered without one; never rejects
  * (no answer = status 0).
  * @param {string} action @param {Array<[string, string]>} fields
- * @returns {Promise<{ status: number, html: string }>}
+ * @returns {Promise<{ status: number, redirected: boolean, html: string }>}
  */
 export function postForm(action, fields) {
   const url = withSitter(action, base.gd().player || {});
   return queue.add(() =>
-    fetch(url, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(fields) })
-      .then(async (res) => ({ status: res.status, html: await res.text() }))
-      .catch(() => ({ status: 0, html: '' })),
+    fetch(url, { method: 'POST', credentials: 'same-origin', redirect: 'manual', body: new URLSearchParams(fields) })
+      .then(async (res) => (res.type === 'opaqueredirect'
+        ? { status: res.status, redirected: true, html: '' }
+        : { status: res.status, redirected: false, html: await res.text() }))
+      .catch(() => ({ status: 0, redirected: false, html: '' })),
   { retry: false });
 }
