@@ -8,6 +8,11 @@ TribalWars scripts. Three of them live here:
 - **Noble Package Planner** (in design, `.net` classic worlds) — plans market transports
   so academy villages can store noble resource packages. Spec:
   **`DESIGN-package-planner.md`**. Same layering rules as below (adapter / pure core / ui).
+- **Troop Overview** (spike, premium) — where your troops are: home / in your other
+  villages / supporting others / in transit, support grouped by player, tribe or village
+  (village totals, search, unit filter), support received. Recall / send back per village,
+  group or all shown: one click = one POST of TW's own `command_back` form, never retried.
+  Runs on any page.
 
 ## What this tool is (and the hard line)
 
