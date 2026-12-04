@@ -104,6 +104,12 @@ export function postMarket(action, village, data, timeoutMs = 10000) {
 export const overviewUrl = (mode, page, group = 0) =>
   `${String(gd().link_base_pure ?? '/game.php?screen=')}overview_villages&mode=${mode}${mode === 'trader' ? '&type=inc' : ''}&group=${group}&page=${page}`;
 
+/** Account Manager › Construction, all villages on one page (build mode, §10). */
+export const amVillagesUrl = () => `${String(gd().link_base_pure ?? '/game.php?screen=')}am_village&group=0&page=-1`;
+
+/** One Account Manager template: its steps and farm setting. @param {number} id */
+export const amTemplateUrl = (id) => `${String(gd().link_base_pure ?? '/game.php?screen=')}am_village&mode=queue&template=${id}`;
+
 /** The academy page of a village that has one (price of the next noble, stored packages). @param {number} village */
 export const academyUrl = (village) => `/game.php?village=${village}&screen=snob`;
 
@@ -113,29 +119,40 @@ export const academyStoreUrl = () => withSitter(`${String(gd().link_base_pure ??
 const CONFIG_TTL_MS = 24 * 3600 * 1000;
 
 /**
- * The public world config XML, cached per world for a day. `cached` = read from the cache:
- * the caller stores only a fresh fetch (and only after it parsed fine, see
- * `cacheWorldConfig`), so the day counts from the fetch and the cache does expire.
+ * A public config XML, cached per world for a day. `cached` = read from the cache: the
+ * caller stores only a fresh fetch (and only after it parsed fine, see `cacheXml`), so the
+ * day counts from the fetch and the cache does expire.
+ * @param {string} key  storage suffix @param {string} url
  * @returns {Promise<{ xml: string, cached: boolean }>}
  */
-export async function worldConfigXml() {
+async function cachedXml(key, url) {
   try {
-    const cached = JSON.parse(storage().getItem(`${gd().world}pp_config`) || 'null');
+    const cached = JSON.parse(storage().getItem(`${gd().world}${key}`) || 'null');
     if (cached && Date.now() - cached.at < CONFIG_TTL_MS && typeof cached.xml === 'string') return { xml: cached.xml, cached: true };
   } catch {
     /* no cache */
   }
-  return { xml: await fetchText('/interface.php?func=get_config'), cached: false };
+  return { xml: await fetchText(url), cached: false };
 }
 
-/** @param {string} xml  a freshly fetched config */
-export function cacheWorldConfig(xml) {
+/** @param {string} key @param {string} xml  a freshly fetched config */
+function cacheXml(key, xml) {
   try {
-    storage().setItem(`${gd().world}pp_config`, JSON.stringify({ at: Date.now(), xml }));
+    storage().setItem(`${gd().world}${key}`, JSON.stringify({ at: Date.now(), xml }));
   } catch {
     /* storage full/blocked: just refetch next time */
   }
 }
+
+/** The public world config. */
+export const worldConfigXml = () => cachedXml('pp_config', '/interface.php?func=get_config');
+/** @param {string} xml */
+export const cacheWorldConfig = (xml) => cacheXml('pp_config', xml);
+
+/** The public building config (costs, build times, population; build mode). */
+export const buildingInfoXml = () => cachedXml('pp_buildinfo', '/interface.php?func=get_building_info');
+/** @param {string} xml */
+export const cacheBuildingInfo = (xml) => cacheXml('pp_buildinfo', xml);
 
 /**
  * Show `host` in TW's native dialog. Dialog.show only accepts a string, a jQuery object
@@ -168,6 +185,15 @@ export function showDialog(id, host, onClose) {
 
 /** True on TW's mobile site. */
 export const isMobile = () => gd().device ? gd().device !== 'desktop' : !!document.getElementById('mobileHeader');
+
+/**
+ * The server clock now, seconds after midnight (TW's #serverTime "10:45:49"): build mode
+ * turns the queue's end ("today at 13:09") into time left. null when not on the page.
+ */
+export function serverClock() {
+  const m = /(\d{1,2}):(\d{2}):(\d{2})/.exec(document.getElementById('serverTime')?.textContent ?? '');
+  return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null;
+}
 
 /** Short in-game toast, if TW's UI helper exists. @param {string} msg */
 export function toast(msg) {

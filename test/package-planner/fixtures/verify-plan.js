@@ -42,6 +42,8 @@ export function verifyPlan(world, options, plan) {
     merchantsUsed.set(t.from, (merchantsUsed.get(t.from) || 0) + t.merchants);
     longest.set(t.to, Math.max(longest.get(t.to) || 0, seconds));
   }
+  // What is on the way arrives too: its last arrival counts like a planned one.
+  for (const v of world.villages) if (v.inflightSeconds) longest.set(v.id, Math.max(longest.get(v.id) || 0, v.inflightSeconds));
 
   for (const [id, used] of merchantsUsed) {
     const v = byId.get(id);

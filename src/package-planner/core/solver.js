@@ -30,6 +30,7 @@
  * @property {boolean} [academy]  receiver-group village with an academy (a package target)
  * @property {boolean} [sender]   in the sender group (default true)
  * @property {Res} [inflight]     resources already on the way to this village
+ * @property {number} [inflightSeconds]  when the last of them arrives (seconds from now)
  * @property {Res} [production]   resources per hour (warehouse margin while transports travel)
  */
 /**
@@ -213,10 +214,10 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
   const info = academies.map((a, i) => {
     const inflight = a.inflight || [0, 0, 0];
     const own = [0, 1, 2].map((k) => Math.min(a.res[k] + inflight[k], a.storage));
-    /** Packages that fit when transports arrive up to `seconds` from now. */
+    /** Packages that fit when transports arrive up to `seconds` from now (and what is on the way by its own arrival). */
     const fit = (/** @type {number} */ seconds) => Math.min(...[0, 1, 2].map((k) => {
       const prod = a.production ? a.production[k] : 0;
-      const limit = Math.floor(a.storage * (1 - o.bufferPct / 100) - (prod * seconds) / 3600);
+      const limit = Math.floor(a.storage * (1 - o.bufferPct / 100) - (prod * Math.max(seconds, a.inflightSeconds ?? 0)) / 3600);
       return Math.floor(Math.max(limit, own[k]) / c[k]);
     }));
     return { own, inflightHeld: own.map((x, k) => Math.max(0, x - a.res[k])), max: fit(longest[i]), fit };
@@ -226,7 +227,7 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
     o.maxPackages,
     info.reduce((sum, x) => sum + x.max, 0),
     ...[0, 1, 2].map((k) => Math.floor((villages.reduce((sum, v) => sum + v.res[k] + (v.inflight ? v.inflight[k] : 0), 0)
-      + (o.countProduction ? academies.reduce((sum, a, i) => sum + ((a.production ? a.production[k] : 0) * longest[i]) / 3600, 0) : 0)) / c[k])),
+      + (o.countProduction ? academies.reduce((sum, a, i) => sum + ((a.production ? a.production[k] : 0) * Math.max(longest[i], a.inflightSeconds ?? 0)) / 3600, 0) : 0)) / c[k])),
   );
   const merchants = senders.reduce((sum, v) => sum + v.merchants - o.keepMerchants, 0);
 
@@ -256,7 +257,11 @@ function optimise(model, penalty) {
   const c = o.cost;
   /** Own production counted per academy and resource (#18), and the merchant loads pinned
    *  outside the network so the arrival it was counted for stays (see below). */
-  const credit = academies.map(() => [0, 0, 0]);
+  // What it makes until what is already on the way arrives counts from the start: that
+  // arrival is fixed, no plan can drop it (live, enc1 2026-11-28: without it, planning
+  // again right after sending everything found one more load per academy to send).
+  const credit = academies.map((a) => [0, 1, 2].map((k) =>
+    (o.countProduction && a.production ? Math.floor((a.production[k] * (a.inflightSeconds ?? 0)) / 3600) : 0)));
   /** @type {{ e: number, k: number }[]} */
   const pins = [];
   const pinOut = new Int32Array(3 * senders.length);
@@ -443,7 +448,8 @@ function optimise(model, penalty) {
     let pinned = 0;
     academies.forEach((v, a) => {
       const i = v.production && n[a] ? farthest(a) : -1;
-      if (i < 0) return;
+      // No delivery later than what is on the way: its arrival is credited already.
+      if (i < 0 || edges[i].seconds <= (v.inflightSeconds ?? 0)) return;
       const prod = /** @type {Res} */ (v.production);
       const e = edges[i];
       const got = prod.map((p) => Math.floor((p * e.seconds) / 3600));
@@ -552,7 +558,7 @@ function optimise(model, penalty) {
  * becomes an excess/demand pair that `resolve` re-routes, so potentials stay valid.
  * Every change is logged, so a tentative step can be rolled back cheaply.
  */
-class FlowNetwork {
+export class FlowNetwork {
   /** @param {number} nodes */
   constructor(nodes) {
     this.nodes = nodes;

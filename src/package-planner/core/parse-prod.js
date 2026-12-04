@@ -6,6 +6,8 @@
 // resources are span.wood/.stone/.iron (class "res wood", or "warn stone"/"warn_90 stone"
 // when nearly full, so never rely on .res); warehouse and merchants ("46/46") are the
 // columns whose header links sort by `order=storage_max` / `order=trader_available`.
+// Population ("18487/24000", used/max) is the `order=pop` column (build mode's farm rule,
+// §10); null when the column is missing, never a reason to skip the row.
 // Never reads translated header text.
 
 import { parseHtml, find, findAll, textOf, childElements, hasClass, intOf, is } from '../../shared/html.js';
@@ -19,6 +21,7 @@ import { RES } from './world-config.js';
  *   id: number, name: string, x: number, y: number,
  *   wood: number, stone: number, iron: number,
  *   storageMax: number, merchantsAvailable: number, merchantsTotal: number,
+ *   pop?: { used: number, max: number } | null,
  * }} ProdVillage
  */
 
@@ -89,7 +92,8 @@ export function parseProd(html) {
       skipped += 1;
       continue;
     }
-    villages.push(v);
+    const pop = cols.pop != null && cells[cols.pop] ? /(\d+)\s*\/\s*(\d+)/.exec(textOf(cells[cols.pop]).replace(/\./g, '')) : null;
+    villages.push({ ...v, pop: pop ? { used: parseInt(pop[1], 10), max: parseInt(pop[2], 10) } : null });
   }
 
   if (positional) warnings.push(`prod: warehouse/merchant header not found, read ${positional} rows by position`);

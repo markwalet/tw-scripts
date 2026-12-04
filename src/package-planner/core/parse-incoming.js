@@ -16,6 +16,7 @@ import { RES } from './world-config.js';
 /** @typedef {import('../../shared/html.js').El} El */
 
 const VILLAGE_LINK = /[?&]screen=info_village\b.*?[?&]id=(\d+)/;
+const COUNTDOWN = /^(\d+):(\d\d):(\d\d)$/;
 
 /**
  * A transport's identity across pages: its `cancel[]` checkbox value (TW's transport id);
@@ -30,7 +31,7 @@ function transportKey(tr, to, res) {
 /** @param {string} html */
 export function parseIncoming(html) {
   const root = parseHtml(html);
-  /** @type {{ key: string, to: number, res: Res }[]} */
+  /** @type {{ key: string, to: number, res: Res, seconds: number }[]} */
   const transports = [];
   /** @type {string[]} */
   const warnings = [];
@@ -53,7 +54,10 @@ export function parseIncoming(html) {
       skipped += 1;
       continue;
     }
-    transports.push({ key: transportKey(tr, to, res), to, res });
+    // "Arrives in": the cell that is only h:mm:ss (the arrival clock is "today at 17:31").
+    const left = findAll(tr, (e) => e.tag === 'td').map((td) => COUNTDOWN.exec(textOf(td).trim())).find(Boolean);
+    const seconds = left ? +left[1] * 3600 + +left[2] * 60 + +left[3] : 0;
+    transports.push({ key: transportKey(tr, to, res), to, res, seconds });
   }
   if (skipped) warnings.push(`trader: ${skipped} of ${rows.length} rows skipped (amount not readable)`);
   return { transports, pages, warnings };
@@ -73,15 +77,19 @@ export async function loadIncoming({ fetchPage }) {
   for (const p of first.pages) parsed.push(parseIncoming(await fetchPage(p)));
   /** @type {Map<number, Res>} */
   const byId = new Map();
+  /** @type {Map<number, number>} village id -> seconds until the last of it arrives */
+  const lastArrival = new Map();
   const seen = new Set();
-  for (const { key, to, res } of parsed.flatMap((x) => x.transports)) {
+  for (const { key, to, res, seconds } of parsed.flatMap((x) => x.transports)) {
     if (seen.has(key)) continue;
     seen.add(key);
     const sum = byId.get(to) || [0, 0, 0];
     byId.set(to, /** @type {Res} */ (sum.map((n, k) => n + res[k])));
+    lastArrival.set(to, Math.max(lastArrival.get(to) || 0, seconds));
   }
   return {
     byId,
+    lastArrival,
     warnings: [...new Set(parsed.flatMap((x) => x.warnings))],
   };
 }

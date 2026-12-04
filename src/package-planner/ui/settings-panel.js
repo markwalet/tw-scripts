@@ -79,6 +79,8 @@ export function createSettingsPanel({ t, get, save }) {
       row('senderGroupLabel', [group('senderGroup')]),
       row('receiverGroupLabel', [group('receiverGroup')], 'receiverGroupHint'),
       row('noblesLabel', [input('nobles', 4)], 'noblesHint'),
+      row('buildTargetLabel', [input('buildTarget', 6)], 'buildTargetHint'),
+      row('balanceHorizonLabel', [input('balanceHorizon', 6)], 'balanceHorizonHint'),
     ]);
   }
 

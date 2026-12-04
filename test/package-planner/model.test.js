@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { solverInput } from '../../src/package-planner/core/model.js';
+import { solverInput, totalProduction } from '../../src/package-planner/core/model.js';
 
 const prodVillage = (id, extra = {}) => ({
   id, name: `Village ${id}`, x: 500, y: 500 + id, wood: 1000, stone: 2000, iron: 3000,
@@ -105,4 +105,19 @@ test('solverInput: no base production in the config -> the classic 30, with a wa
   });
   assert.ok(Math.abs(world.villages[0].production[0] - 30 * 3.6) < 1e-9);
   assert.match(warnings.join('\n'), /base production/);
+});
+
+test('totalProduction: mine levels of all villages per hour, world speed and base production', () => {
+  // Level 30 = 2400/h at speed 1, level 0 counts as 1 (30/h); a village without mine levels adds nothing.
+  assert.deepEqual(totalProduction([[30, 30, 30], [1, 0, 25], null], { speed: 2, baseProduction: 30 }), [4860, 4860, 7055]);
+  assert.deepEqual(totalProduction([[30, 1, 1]], { speed: null }), [2400, 30, 30], 'unknown speed and base: 1 and 30');
+});
+
+test('solverInput: the last arrival of what is on the way goes with it (seconds)', () => {
+  const { world } = solverInput({
+    villages: [prodVillage(1), prodVillage(2)], academyLevels: new Map([[1, 1]]), config,
+    incoming: new Map([[1, [100, 0, 0]]]), arrivals: new Map([[1, 422]]),
+  });
+  assert.equal(world.villages.find((v) => v.id === 1).inflightSeconds, 422);
+  assert.equal(world.villages.find((v) => v.id === 2).inflightSeconds, undefined);
 });

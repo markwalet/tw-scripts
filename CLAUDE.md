@@ -63,10 +63,17 @@ src/
                    solver (§5, incl. merchant rounding), model (overviews -> solver
                    input), plan-view (plan -> summary + cards, h:mm), settings (per-world
                    schema `<world>pp_settings`, migrate, solver options, form parse, line)
+                   Build mode (§10): building-info (get_building_info + cost/time/pop/
+                   farm formulas), parse-am (AM list + template page), build-chain (next
+                   steps per village: template walk, queue, farm rule), build-model,
+                   build-solver (lowest covered time first, on solver.js's FlowNetwork)
+                   Balance mode (§11): balance-model (overviews -> villages + production),
+                   balance-solver (no warehouse full before the next run; one min-cost flow)
     ui/popup.js    layout B; Dialog shown once, renders swap the host's children
     ui/settings-panel.js  collapsed settings line + edit table; saves on every change
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
                    pages (prod, buildings) + real public world configs (classic, coin)
+                   + enc1's public building config (building-info.xml)
   bootstrap.js     timetool2 entry: register, detect page, wire modules, start
   adapter/         the ONLY place that touches TW globals + TW-owned DOM
     tw.js          globals (Timing, game_data, TribalWars, $, ScriptAPI, Dialog), TW DOM, fetch

@@ -14,11 +14,17 @@ import { prodEntries } from './core/parse-prod.js';
 import { buildingsEntries } from './core/parse-buildings.js';
 import { loadIncoming } from './core/parse-incoming.js';
 import { storableNow } from './core/storable.js';
-import { solverInput } from './core/model.js';
+import { solverInput, totalProduction } from './core/model.js';
 import { solve } from './core/solver.js';
-import { planView } from './core/plan-view.js';
+import { planView, buildPlanView, balancePlanView } from './core/plan-view.js';
 import { settingsStore, solverOptions } from './core/settings.js';
 import { parseAcademy, nobleTarget } from './core/noble-target.js';
+import { parseAmVillages, parseAmTemplate, templateId } from './core/parse-am.js';
+import { parseBuildingInfo } from './core/building-info.js';
+import { buildInput } from './core/build-model.js';
+import { solveBuild } from './core/build-solver.js';
+import { balanceInput } from './core/balance-model.js';
+import { solveBalance } from './core/balance-solver.js';
 import { createPopup } from './ui/popup.js';
 import { createSettingsPanel } from './ui/settings-panel.js';
 
@@ -43,7 +49,15 @@ const popup = createPopup({
   storeUrl: tw.academyStoreUrl(),
   mobile: tw.isMobile(),
   toast: tw.toast,
-  onCalculate: () => { calculate(); },
+  onCalculate: (mode) => {
+    if (busy) return;
+    if (mode !== settings.mode) {
+      settings = { ...settings, mode };
+      saveSettings();
+    }
+    calculate();
+  },
+  getMode: () => settings.mode,
   post: tw.postMarket,
   settingsPanel: createSettingsPanel({
     t,
@@ -51,6 +65,12 @@ const popup = createPopup({
     save: (next) => { settings = next; saveSettings(); },
   }),
 });
+
+/**
+ * Wood, clay and iron at home across the villages read (the summary's total line).
+ * @param {import('./core/parse-prod.js').ProdVillage[]} villages
+ */
+const totalsOf = (villages) => RES.map((k) => villages.reduce((sum, v) => sum + v[k], 0));
 
 /** @param {unknown} err */
 function fail(err) {
@@ -105,9 +125,40 @@ async function start() {
   }
 }
 
+/** Bumped by every Calculate: totals read for the opening screen must not replace a plan. */
+let phase = 0;
+
+/**
+ * Estimated production per hour of the villages read, from their mine levels.
+ * @param {{ byId: Map<number, import('./core/parse-buildings.js').BuildingsRow> }} buildings
+ */
+const productionOf = (buildings) => totalProduction([...buildings.byId.values()].map((b) => b.mines), /** @type {NonNullable<typeof config>} */ (config));
+
+/**
+ * The opening screen's total resources and production: the Production overview, then the
+ * Buildings overview (mine levels), group 0 as every Calculate leaves TW. A convenience:
+ * shown only while the popup still waits for a plan button, each line as soon as it is
+ * read; a failure shows nothing more.
+ */
+async function showTotals() {
+  const at = phase;
+  const still = () => at === phase && !!config;
+  try {
+    const prod = await loadOverview({ fetchPage: (p) => tw.fetchText(tw.overviewUrl('prod', p)), parse: prodEntries, expected: env.villages, label: 'prod' });
+    const totals = totalsOf([...prod.byId.values()]);
+    if (!still()) return;
+    popup.render({ status: 'ready', totals });
+    const buildings = await loadOverview({ fetchPage: (p) => tw.fetchText(tw.overviewUrl('buildings', p)), parse: buildingsEntries, expected: env.villages, label: 'buildings' });
+    if (still()) popup.render({ status: 'ready', totals, production: productionOf(buildings) });
+  } catch (err) {
+    console.warn('[Noble Package Planner] totals:', err);
+  }
+}
+
 async function calculate() {
   if (busy) return;
   busy = true;
+  phase += 1;
   try {
     if (!config && !(await start())) return;
     const cfg = /** @type {NonNullable<typeof config>} */ (config); // set by start()
@@ -135,6 +186,14 @@ async function calculate() {
     const storable = storableNow(villages, academyLevels, cfg.packageCost, receivers, incoming.byId);
 
     const warnings = [...cfg.warnings, ...prod.warnings, ...buildings.warnings, ...incoming.warnings];
+    if (settings.mode === 'build') {
+      await planBuild({ cfg, prod, buildings, incoming, senders, receivers, warnings });
+      return;
+    }
+    if (settings.mode === 'balance') {
+      await planBalance({ cfg, prod, buildings, incoming, senders, receivers, warnings });
+      return;
+    }
     let target = null;
     const x = settings.nobles;
     const academy = x && [...academyLevels].find(([, level]) => level > 0);
@@ -146,7 +205,7 @@ async function calculate() {
 
     popup.render({ status: 'calculating' });
     await afterPaint();
-    const input = solverInput({ villages, academyLevels, mineLevels, incoming: incoming.byId, senders, receivers, config: cfg });
+    const input = solverInput({ villages, academyLevels, mineLevels, incoming: incoming.byId, arrivals: incoming.lastArrival, senders, receivers, config: cfg });
     const limits = solverOptions(settings, target?.missing);
     const plan = solve(input.world, { ...input.options, ...limits });
     const view = planView(plan, prod.byId, storable.packages);
@@ -163,6 +222,8 @@ async function calculate() {
       cost: RES.map((k) => cfg.packageCost[k]),
       limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
       places: prod.byId,
+      totals: totalsOf(villages),
+      production: productionOf(buildings),
     });
   } catch (err) {
     fail(err);
@@ -171,5 +232,98 @@ async function calculate() {
   }
 }
 
+/**
+ * Build mode (§10): read the Account Manager's construction list, the templates its active
+ * villages use (one request each) and the building config (cached per world), then plan
+ * resources for each village's next steps up to the target.
+ * @param {{
+ *   cfg: NonNullable<typeof config>,
+ *   prod: { byId: Map<number, import('./core/parse-prod.js').ProdVillage> },
+ *   buildings: { byId: Map<number, import('./core/parse-buildings.js').BuildingsRow> },
+ *   incoming: { byId: Map<number, [number, number, number]> },
+ *   senders: Set<number> | null, receivers: Set<number> | null, warnings: string[],
+ * }} input
+ */
+async function planBuild({ cfg, prod, buildings, incoming, senders, receivers, warnings }) {
+  const s = settings;
+  const am = parseAmVillages(await tw.fetchText(tw.amVillagesUrl()));
+  warnings.push(...am.warnings);
+  const { xml, cached } = await tw.buildingInfoXml();
+  const bi = parseBuildingInfo(xml);
+  if (!cached && !bi.warnings.length) tw.cacheBuildingInfo(xml);
+  warnings.push(...bi.warnings);
+  /** @type {Set<number>} templates the active villages in the receiver group use */
+  const ids = new Set();
+  for (const a of am.villages) {
+    if (!a.active || !a.template || (receivers && !receivers.has(a.id))) continue;
+    const id = templateId(a.template, am.templates);
+    if (id != null) ids.add(id);
+  }
+  /** @type {Map<number, import('./core/parse-am.js').Template>} */
+  const templates = new Map();
+  for (const id of ids) {
+    const tp = parseAmTemplate(await tw.fetchText(tw.amTemplateUrl(id)));
+    templates.set(id, tp);
+    for (const w of tp.warnings) if (!warnings.includes(w)) warnings.push(w);
+  }
+
+  popup.render({ status: 'calculating' });
+  await afterPaint();
+  const villages = [...prod.byId.values()];
+  const input = buildInput({
+    villages, buildings: buildings.byId, am: am.villages, templateIds: am.templates, templates, info: bi.info,
+    incoming: incoming.byId, senders, receivers, config: cfg, targetSeconds: s.buildTargetSeconds, now: tw.serverClock(),
+  });
+  const limits = solverOptions(s);
+  const plan = solveBuild(input.world, { ...input.options, ...limits });
+  warnings.push(...input.warnings);
+  popup.render({
+    status: 'done',
+    mode: 'build',
+    targetSeconds: s.buildTargetSeconds,
+    plan: buildPlanView(plan, prod.byId, input.chains),
+    detail: { merchants: plan.merchants, managed: plan.targets.length, villages: villages.length },
+    target: null,
+    warnings,
+    transports: plan.transports,
+    cost: [0, 0, 0],
+    limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
+    places: prod.byId,
+    totals: totalsOf(villages),
+    production: productionOf(buildings),
+  });
+}
+
+/**
+ * Balance mode (§11): no warehouse full before the next run. Needs nothing beyond the
+ * overviews every plan reads (production from the Buildings overview's mine levels).
+ * @param {Parameters<typeof planBuild>[0]} input
+ */
+async function planBalance({ cfg, prod, buildings, incoming, senders, receivers, warnings }) {
+  const s = settings;
+  popup.render({ status: 'calculating' });
+  await afterPaint();
+  const villages = [...prod.byId.values()];
+  const input = balanceInput({ villages, buildings: buildings.byId, incoming: incoming.byId, senders, receivers, config: cfg });
+  const limits = solverOptions(s);
+  const plan = solveBalance(input.world, { ...input.options, ...limits });
+  warnings.push(...input.warnings);
+  popup.render({
+    status: 'done',
+    mode: 'balance',
+    targetSeconds: s.balanceSeconds,
+    plan: balancePlanView(plan, prod.byId),
+    detail: { merchants: plan.merchants, villages: villages.length },
+    target: null,
+    warnings,
+    transports: plan.transports,
+    cost: [0, 0, 0],
+    limits: { reserve: limits.reserve, keepMerchants: limits.keepMerchants },
+    places: prod.byId,
+    totals: totalsOf(villages),
+    production: productionOf(buildings),
+  });
+}
+
 busy = true;
-start().finally(() => { busy = false; });
+start().then((ok) => { if (ok) showTotals(); }).finally(() => { busy = false; });

@@ -29,7 +29,19 @@ import { academyPage } from './fixtures/academy.js';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const bundle = readFileSync(new URL('../../dist/package-planner.js', import.meta.url), 'utf8');
-const fx = { ...clusterFixtures(4), academy: academyPage(2, 3) };
+const fx = { ...clusterFixtures(4), academy: academyPage(2, 3), ...amFixtures() };
+
+/** Build mode (§10): the Account Manager list (X04 villages, short of iron, Active on "Classic"; 101 paused), one template, the building config. */
+function amFixtures() {
+  const row = (id, active) => `<tr class="row_a"><td><input class="am_village_edit" type="checkbox" name="villages[]" value="${id}"></td><td>Classic</td><td>0 / 50</td>
+    <td>${active ? ` Active ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=1&amp;h=x">Pause</a> )` : ` Paused ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=0&amp;h=x">Resume</a> )`}</td><td></td></tr>`;
+  const select = '<select name="template"><option value="12">Resources (System)</option><option value="40">Classic</option></select>';
+  const amVillages = `<html><body>${select}<table id="village_table"><tr><th>Village</th></tr>${[104, 204, 304, 404].map((id) => row(id, true)).join('')}${row(101, false)}</table></body></html>`;
+  const step = (b, l) => `<tr class="sortable_row" data-building="${b}"><td><span class="level_relative">+1</span> <span class="level_absolute">(Level ${l})</span></td></tr>`;
+  const amTemplate = `<html><body><input type="checkbox" name="farm_upgrade_toggle" checked><select name="population_upgrades"><option value="10" selected>10%</option></select>
+    <table>${step('main', 25)}${step('market', 20)}${step('farm', 30)}</table></body></html>`;
+  return { amVillages, amTemplate, buildinfo: readFileSync(new URL('../fixtures/package-planner/building-info.xml', import.meta.url), 'utf8') };
+}
 
 // ---- runs in the page -----------------------------------------------------------------
 function stubs(fx, scenario) {
@@ -76,7 +88,8 @@ function stubs(fx, scenario) {
       configFails -= 1;
       return { ok: false, status: 500, text: async () => '' };
     }
-    const text = url.includes('get_config') ? fx.config : url.includes('mode=prod') ? fx.prod : url.includes('mode=buildings') ? fx.buildings : url.includes('screen=snob') ? fx.academy : '';
+    const text = url.includes('get_config') ? fx.config : url.includes('get_building_info') ? fx.buildinfo
+      : url.includes('am_village&mode=queue') ? fx.amTemplate : url.includes('am_village') ? fx.amVillages : url.includes('mode=prod') ? fx.prod : url.includes('mode=buildings') ? fx.buildings : url.includes('screen=snob') ? fx.academy : '';
     return { ok: true, status: 200, text: async () => text };
   };
   // `stock`: like the game, a source's REAL stock (may be below the overview snapshot):
@@ -145,6 +158,13 @@ async function driver(scenario) {
   const sendButtons = () => $$('.pp-card button.pp-send');
   try {
     await until(() => $$('.pp-calc button').length && !$$('.pp-calc button')[0].disabled);
+    if (scenario.name === 'hold-enter') {
+      // The opening screen reads the Production overview once and shows the totals.
+      await until(() => /Total in your villages:/.test(document.querySelector('.pp-root')?.textContent ?? ''));
+      check('opening screen: total resources before any plan', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(document.querySelector('.pp-root').textContent));
+      await until(() => /Production \(estimate\):/.test(document.querySelector('.pp-root')?.textContent ?? ''));
+      check('opening screen: estimated production per hour', /Production \(estimate\): [\d.]+ [\d.]+ [\d.]+ ?per hour/.test(document.querySelector('.pp-root').textContent), document.querySelector('.pp-root').textContent);
+    }
     if (scenario.name === 'config-cache') {
       check('valid cached config used, not fetched', !window.__gets.some((u) => u.includes('get_config')), window.__gets);
       const at = JSON.parse(localStorage.getItem('en1pp_config') || '{}').at;
@@ -153,22 +173,22 @@ async function driver(scenario) {
     }
     if (scenario.configFails) {
       await until(() => $$('.pp-error').length);
-      check('config fetch failed: error shown with the Calculate button', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 1);
+      check('config fetch failed: error shown with the three plan buttons', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 3);
       $$('.pp-calc button')[0].click();
       await until(() => $$('.pp-card').length);
       check('Calculate retries the start and plans', $$('.pp-card').length >= 3 && window.__gets.filter((u) => u.includes('get_config')).length === 3, window.__gets);
       throw 'done';
     }
     if (scenario.twice) {
-      await until(() => $$('.pp-calc button').length === 2);
-      $$('.pp-calc button').forEach((b) => b.click());
+      await until(() => $$('.pp-calc-packages').length === 2);
+      $$('.pp-calc-packages').forEach((b) => b.click());
       await until(() => $$('.pp-cards').length === 2);
       const times = [...window.__getTimes].sort((a, b) => a - b);
       const gaps = times.slice(1).map((x, i) => x - times[i]);
       check('script run twice: still ≤ 5 requests/s (one queue for both runs)', gaps.length >= 6 && gaps.every((g) => g >= 190), gaps.map(Math.round));
       throw 'done';
     }
-    $$('.pp-calc button')[0].click();
+    $$(scenario.name === 'build-mode' ? '.pp-calc-build' : scenario.name === 'balance-mode' ? '.pp-calc-balance' : '.pp-calc-packages')[0].click();
     await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
       const cached = JSON.parse(localStorage.getItem('en1pp_config') || 'null');
@@ -271,14 +291,58 @@ async function driver(scenario) {
       check('game links (Academy › Store) carry &t=', links.length >= 1 && links.every((u) => /[?&]t=1(&|$)/.test(u)), links);
       throw 'done';
     }
+    if (scenario.name === 'build-mode') {
+      const am = window.__gets.filter((u) => u.includes('am_village'));
+      check('reads the AM list (all, one page) and the one template in use, once', am.length === 2 && /am_village&group=0&page=-1/.test(am[0]) && /mode=queue&template=40/.test(am[1]), am);
+      check('reads the building config', window.__gets.some((u) => u.includes('get_building_info')), window.__gets);
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('summary shows the total resources in the villages', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary), summary);
+      check('summary shows the estimated production', /Production \(estimate\): [\d.]+ [\d.]+ [\d.]+ ?per hour/.test(summary), summary);
+      check('summary counts the Account Manager villages at the target', /of 4 Account Manager villages ha(ve|s) 1:00 of building/.test(summary), summary);
+      check('cards only for active AM villages', ids().length >= 1 && ids().every((id) => /^[1-4]04$/.test(id)), ids());
+      const card = $$('.pp-card')[0];
+      check('card: covered time before → after, and the steps it pays for', /Building covered: 0:00 → \d+:\d\d/.test(card.textContent) && card.textContent.includes('pays for Farm 22'), card.textContent);
+      check('collapsed line starts with the build target', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Build 1:00 · '), $$('.pp-chipline span')[0].textContent);
+      sendButtons()[0].click();
+      await sleep(300);
+      check('one Request per card, as in package mode', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
+      $$('.pp-link').find((a) => a.textContent === 'edit').click();
+      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
+      check('settings: the target row is in the table (the mode is not: it is the plan buttons)', labels.some((l) => l.startsWith('Building time')) && !labels.some((l) => /mode|plan for/i.test(l)), labels);
+      check('the button used is highlighted and remembered', $$('.pp-calc-build')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-packages')[0].classList.contains('btn-confirm-yes')
+        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'build', localStorage.getItem('en1pp_settings'));
+      throw 'done';
+    }
+    if (scenario.name === 'balance-mode') {
+      check('reads no Account Manager page and no building config', !window.__gets.some((u) => u.includes('am_village') || u.includes('get_building_info')), window.__gets);
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('summary counts the villages that fill up before the next run, and how many no longer do', /8 villages fill up within 2:00: 8 no longer do after everything arrives/.test(summary), summary);
+      check('summary: when every village is full, per resource', /Every village full in: \d+:\d\d \d+:\d\d \d+:\d\d/.test(summary), summary);
+      check('summary shows total resources and production', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary) && /Production \(estimate\)/.test(summary), summary);
+      const card = $$('.pp-card')[0];
+      check('card: when the receiver is full after arrival', /(Full in \d+:\d\d|Never full) after arrival/.test(card.textContent), card.textContent);
+      check('collapsed line starts with the next run', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Next run 2:00 · '), $$('.pp-chipline span')[0].textContent);
+      sendButtons()[0].click();
+      await sleep(300);
+      check('one Request per card, as in the other modes', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
+      $$('.pp-link').find((a) => a.textContent === 'edit').click();
+      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
+      check('settings: the next-run row is in the table', labels.some((l) => l.startsWith('Next run in')), labels);
+      check('the balance button is highlighted and remembered', $$('.pp-calc-balance')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-build')[0].classList.contains('btn-confirm-yes')
+        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'balance', localStorage.getItem('en1pp_settings'));
+      throw 'done';
+    }
     if (scenario.name === 'groups') {
-      const gets = window.__gets.filter((u) => u.includes('overview_villages'));
+      const all = window.__gets.filter((u) => u.includes('overview_villages'));
       const group = (u) => /[?&]group=(\d+)/.exec(u)?.[1];
+      check('the opening totals read is the Production overview of all villages', all[0].includes('mode=prod') && group(all[0]) === '0', all);
+      check('a plan clicked during the opening read skips its Buildings read (production)', !all[1].includes('mode=buildings'), all);
+      const gets = all.slice(1); // Calculate's reads
       check('group members read first (sender, then receiver group)', group(gets[0]) === '5' && group(gets[1]) === '6' && gets[0].includes('mode=prod'), gets);
       check('every later overview read is group 0 (TW left on "all")', gets.length >= 5 && gets.slice(2).every((u) => group(u) === '0'), gets);
       check('cards with groups set', ids().length >= 3, ids());
       $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const opts = $$('.pp-settings select').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
+      const opts = $$('.pp-settings select').filter((s) => s.options[0].text === 'All').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
       check('group dropdowns: All + the groups from the overview, stored choice selected', opts.join() === 'All|Senders|Academies=5,All|Senders|Academies=6', opts);
       check('collapsed line names the groups', $$('.pp-chipline span')[0].textContent.endsWith('Senders → Academies'), $$('.pp-chipline span')[0].textContent);
       throw 'done';
@@ -457,6 +521,9 @@ const scenarios = [
   { name: 'config-cache' },
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
+  { name: 'build-mode' },
+  // Balance (§11): next run in 2:00, 8 cluster villages fill up before it.
+  { name: 'balance-mode', settings: { balanceSeconds: 7200 } },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
   // 50,294 and 109,823). These stock scenarios are derived from one plan, so they plan
   // without the targets' production (#18): the send checks don't move with the solver.

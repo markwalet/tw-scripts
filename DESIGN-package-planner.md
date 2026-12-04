@@ -35,7 +35,15 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 **Popup layout** (picked from the prototype, variant B; the prototype was removed in #13):
 - ~560 px wide on desktop, full width on mobile.
 - Settings collapsed into one line (`⚙ Max 3:00 · reserve 0/0/0 · keep 0 merchants · All → All`)
-  with an *edit* link that unfolds the settings table; a full-width Calculate button.
+  with an *edit* link that unfolds the settings table; full-width plan buttons (one per
+  mode since build mode, §10).
+- **Total resources** (2026-11-22): `Total in your villages:` wood/clay/iron, on the opening
+  screen (one read of the Production overview when the popup opens, group 0; shown only
+  while no plan was asked for, a failed read shows nothing) and in every plan's summary.
+  Below it (2026-11-24) `Production (estimate):` wood/clay/iron per hour, summed from the
+  mine levels (§5's production formula, world speed, base production; paladin and flag
+  bonuses not included). Opening screen: one more read, the Buildings overview, after the
+  Production overview, skipped once a plan button was clicked; plans: 0 extra requests.
 - One **summary line**, no stat tiles: `N packages storable after everything arrives (S already now, N−S from these transports) → Academy › Store`
   (the solver total includes what the academies can store already without transports),
   `Last arrival in h:mm · k of n sent`, and the noble-target line when set.
@@ -459,6 +467,229 @@ nearby surplus); sends under 700 dropped and remainders cut after they were alre
 off the books. It also calls `api.counterapi.dev` with the player id. Other approved
 senders (Shinko's balancer and minting sender, SaveBank's Advanced Resource Sender) are
 greedy as well; none maximises account-wide packages.
+
+Its **construction mode** (resources for X hours of Account Manager building; reviewed
+2026-11-21) fails the same way and more: defaults (hours 0, average factor 1) make it a
+plain equaliser, and any factor > 0 stacks the build cost on top of the average; under
+scarcity every receiver gets the same fraction *per resource*, so no village can afford a
+whole step; production is ignored; templates are matched by untrimmed name, so a mismatch
+silently gives a village zero demand; the queue's finish time is parsed from translated
+"today at" text (a failed parse is `NaN`, the stop condition never fires and the village
+asks for its whole template); paused villages count as managed. Its build-time formula is
+right (§10).
+
+## 10. Build mode (in design, 2026-11-21)
+
+An option next to packages: instead of filling academies, give every village the Account
+Manager develops enough resources for **its next X of building** (default **1:00**). Same
+transport machinery as §5 (global plan, travel cap, whole merchant loads, in-flight,
+warehouse limits, production until arrival, §7 sending); only the demand and the objective
+change.
+
+**Demand.** One unit = one **build step** (one level of one building), all three resources
+together, all-or-nothing, and only for *that* village. Steps are **ordered**: a village
+offers only its next step; once covered, the following one becomes its candidate. A
+partial merchant is allowed when it completes a step (as for packages). A step needing
+more of a resource than the warehouse holds ends that village's chain (the AM would build
+the warehouse first).
+
+**Covered time** of a village = remaining time of its current build queue + the build
+time of the steps its stock (+ production until arrival, + deliveries) pays for, in
+template order, up to the target.
+
+**Objective (locked 2026-11-21).** Repeatedly fill the village with the **lowest covered
+time**, one step at a time (so 50 empty queues are served round-robin, one step each).
+Ties: fewest resources per build-minute gained (cheap minutes win under scarcity), then
+village id (deterministic; the walk is left out: it needs a flow evaluation per tie, and the
+flow already routes each step from the nearest sources). Stops when every village reaches the target
+or nothing more is feasible. Not "empty queues first, then fewest points": one big empty
+village could eat a 100k step that would run ten small queues for an hour, and points-first
+starves everyone but the smallest. Small villages already go early (their minutes are
+cheap). A "Prioritize smaller villages" checkbox is deferred until a live run asks for it.
+
+**Givers.** Every village in the sender group; a managed village exports only what its own
+steps don't need (using its own stock is free, so the flow prefers it anyway).
+
+**Data** (all read-only; ≈ 2 + templates-in-use requests on top of §4):
+
+| What | Source |
+|---|---|
+| Managed villages, template per village | `am_village&page=-1` (the `[all]` link; all 156 villages on one page, enc1). Row: village id = `input.am_village_edit[value]` (= `span.village_anchor[data-id]`); template = 2nd cell, **plain text** (no id); status cell holds the `Pause` link `…action=village_status&village=<id>&status=1&h=…` |
+| Template steps | `am_village&mode=queue&template=<id>`: `.sortable_row[data-building]`, `.level_absolute` (from the old script; id = the `select[name=template]` option value) |
+| Current levels + queued steps | Buildings overview (already read): `.upgrade_building.b_<name>` levels; queued steps from the `.queue_icon img` file names (language-independent) |
+| Costs, build times | `/interface.php?func=get_building_info` (public, cache per world) |
+
+- **Active = the row has a link with `action=village_status` and `status=1`** (seen on an
+  Active row). Rows without it (Not managed, presumably paused) get no demand and can only
+  give. Never read the translated status text. The link is an action: never requested.
+- **Template matching by name**, trimmed, allowing the dropdown's ` (System)` suffix. A
+  name matching no template is a **visible warning**, never silent zero demand.
+- **Build time** (verified to the second on enc1, HQ 23: HQ→24 1:39:40, workshop→3 0:01:28,
+  market→17 1:24:04, farm→30 6:17:56, hiding place→3 0:00:26):
+  `round(build_time × 1.2^(L−1) × 1.05^(−HQ) × c[L])`, `c` = the old script's 30-entry
+  correction table (`c[3] = 0.112292` … `c[30] = 1.056291`).
+  `get_building_info`'s `build_time` **already includes world speed** (main 250 = 900/3.6):
+  don't divide again. **Checked on 25 enc1 HQ pages (2026-11-22, 60 points)**, which fixed
+  three things:
+  - **HQ = the level when the step starts**: queued HQ upgrades count (9 points at "HQ 21/23"
+    matched exactly at HQ 24, with HQ 22–24 queued). The chain already did this.
+  - **Levels 1–2 build in seconds**: hiding place → 2 takes 0:00:02 (the old table had
+    `c[1] = c[2] = 1`: 3:35). Now `c[1] = c[2] = 0.0095` (from that building; level 1
+    assumed the same, short is the safe side).
+  - **Academy → 3** has its own correction **0.35722**, exact at HQ 22, 23 and 24 (7:57:43,
+    7:34:58, 7:13:18; the table's 0.112 gave 2:23:01). Academy levels 1–2 are unmeasured.
+  All 60 points now match within a second (garage → 11: 1 s, table precision).
+- **Queue finish time = computed** from the queued steps with the formula above, not parsed
+  from "today at 21:32" text. It overestimates (the first step is partly done), so a
+  village gets slightly less than its target: the safe side.
+
+**Settings (decided 2026-11-21).** Same popup, cards and send flow. The Calculate button
+became **two plan buttons, *Plan noble packages* and *Plan building***: one click picks the
+mode and plans (user: the mode must not hide behind *edit*); the last one used is
+highlighted and saved (`mode`), and the collapsed line shows that mode's settings. The
+build target (default 1:00) is a row in the settings table, next to the noble target. *Count production until
+arrival* and the warehouse buffer (2%) apply as in package mode, production on by default.
+No combined "build first, then packages" mode in v1: run Build, then Packages; the first
+plan's transports are in flight for the second (§4), so nothing is sent twice.
+
+**Farm rule (decided 2026-11-21: modelled from the template, 0 extra requests).** The
+template page has one setting, *Prioritise farm upgrade at: Less than N% population
+available* (checkbox `farm_upgrade_toggle` + `select[name=population_upgrades]`, value N;
+user's *Classic*: on, 10%). No warehouse setting exists. With farm < 30 the next step is
+the farm when (a) the setting is on and free population < N% of the farm's capacity, or
+(b) the next template step needs more population than is free (the HQ page's "The Farm is
+too small"; per-level population from `get_building_info` `pop`/`pop_factor`). Population
+used/max comes from the Production overview. Example, enc1 village 075 (population
+20476/20476, HQ 23, farm 29, *Classic* targets HQ 24 / farm 30): next step farm → 30, then
+HQ → 24. Farm capacity: `floor(240 × 100^((L−1)/29))` (level 25 10848, 29 20476, 30 24000
+on real pages; the usual `240 × 1.172103^(L−1)` rounds level 25 to 10849).
+
+**Warehouse rule (2026-11-25).** No template setting, but the Account Manager schedules
+the warehouse by itself when the next step costs more than the warehouse holds (user,
+enc1). Modelled like the farm rule: before a step (farm-rule steps too) with any resource
+over the current capacity, warehouse levels go first until it fits. The chain only ends
+(`storage`) when the warehouse is at its maximum. Queued and planned warehouse levels raise
+the capacity for the steps after them. Capacity: `round(1000 × 1.2294934^(L−1))` (levels
+22, 24, 25, 26, 27 and 30 exact against enc1's Production overview). Exact trigger
+(costs > capacity, or with a margin) not verified. Deliveries still fit the **current**
+warehouse (solver's warehouse limit): the warehouse step gets its resources now, the step
+it makes room for waits for a later run.
+
+**Implementation (#20).** `core/building-info.js` (config + formulas), `core/parse-am.js`
+(list + template page), `core/build-chain.js` (template walk, queue, farm rule; cut at the
+target), `core/build-model.js` (overviews + AM pages → solver input), `core/build-solver.js`,
+`buildPlanView` in `core/plan-view.js`; the levels and queue come with the Buildings overview
+(`parse-buildings.js`), population with the Production overview (`order=pop`).
+- **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), K-nearest
+  pruning as §5. An AM village in the receiver group ships only its surplus beyond ALL its
+  steps up to the target, planned or not. The first version
+  kept only the planned steps' share, so on enc1 (2026-11-25, All → Unfinished Clay)
+  receivers short of clay shipped their wood and iron out while below 4:00. Steps its
+  warehouse can't hold yet count too: on 2026-11-26 village 165 (Warehouse 22 queued before
+  Clay pit 30) shipped its wood, clay and iron out while it waited. On top of that a
+  receiver's surplus is the last resort: each unit it ships costs more than the longest
+  route, so senders outside the receiver group go first.
+  Each village first takes the steps its own stock pays for; then lowest
+  covered time first. A step is a demand of whole units per resource; the overshoot is
+  trimmed off the deliveries (as §5), so a partial merchant only completes a step.
+- **Production credit** (setting on): toward step i counts what the village makes until
+  the earliest a transport could arrive (its nearest candidate trip), never past the step's
+  start `start_i = queue + Σ earlier steps`. No pins, no circularity (unlike §5's #18).
+  First version (2026-11-21) counted until `start_i`: enc1 village 046 was 2,826 wood and
+  clay short of Stable 18 with the barracks ending in 17:51, and production would catch up
+  to the second, so it got nothing. The Account Manager only queues once the resources are
+  there, so that leaves no margin (fixed 2026-11-22). A shortfall the village produces
+  within a minute is no transport (re-planning right after sending left 1–4 short: the
+  production estimate's rounding; 2026-11-23).
+- **Warehouse**: own + in-flight + deliveries + production until the delivery arrives ≤
+  storage × (1 − buffer). Per step count the longest trip that still fits follows from that.
+  Senders farther away are closed for that village (`setCap` 0 on its ship arcs, reopened
+  on rollback). A step fits when its nearest sender is close enough. The first version
+  used the longest candidate trip of any sender, up to the 4:00 travel cap. On enc1
+  (2026-11-26) that kept village 173's Clay pit 26 out of the plan (needs 25,586 wood,
+  warehouse 27,266) although senders minutes away could bring it. The random-world check
+  validates the warehouse with the farthest delivery actually planned.
+- **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random
+  worlds (300, `build-solver.test.js`) all validate; 500 villages / 150 AM villages ≈ 20 ms.
+- Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24` (English
+  building names in the i18n table, unknown keys as they are); the reduced note has no count.
+  Smoke scenario `build-mode` in `send.smoke.mjs`.
+- **Travel cap** (2026-11-22): without a max travel time set, build mode caps trips at its
+  target (a step is due within that time; a later delivery leaves the village waiting).
+  The collapsed line shows it (`Build 1:00 · Max 1:00 · …`); a set max travel time wins;
+  package mode keeps no limit.
+- **Why below the target** (2026-11-22): one summary line per reason, e.g. `6 villages
+  below 1:00: template finished`. Reasons, most actionable first: not enough resources or
+  merchants within the travel time (the next step can't be routed), the next step doesn't
+  fit the warehouse, the farm is full and at its maximum, template finished, a building the
+  world doesn't know.
+
+**Paste test (enc1, 2026-11-21):** *Plan building* planned without errors and every card
+was requested; the user reports it works. Not checked separately: the build queue read
+from the Buildings overview (queue icons). **Second run (2026-11-22)** found two villages
+left short: one had a stale Account Manager template (fixed by refreshing it in the game,
+not a script bug); the other had a queued step with seconds left, counted as hours (the
+queue-length bug above, fixed; the third run sent 7 more cards and read every queue's end
+time: no "not readable" warning, so the queue icons and tooltips parse live). Reading each village's HQ for the AM's own next order was
+rejected: one request per AM village (~13 s for 65) is too slow.
+
+**Open:**
+- Live: `group=` on `am_village`; a paused row's link (`status=0`?). (The template page's
+  HTML and the dropdown's template ids were confirmed by the 2026-11-22 diagnostic:
+  `li.sortable_row[data-building]`, `.level_absolute` "(Level 10)", `farm_upgrade_toggle`
+  + `population_upgrades` value 10 selected, template id 6051 read and fetched.)
+
+## 11. Balance mode (2026-11-28)
+
+**Why.** Clay pits pushed hard (build mode) fill their warehouses faster than the Account
+Manager's own balancer moves the clay out; when there is no clear goal yet (build mode,
+minting), a full warehouse wastes production. Balance mode moves resources *proactively*.
+Third button, **Plan balance**; same pages as every plan (Production, Buildings, Trader
+overviews), same cards, Request clicks and limits.
+
+**Goal: no warehouse fills up before the next run.** One setting, *Next run in* (h:mm,
+default 8:00, the player runs it a couple of times a day): the horizon H.
+
+**Rule — every village full at the same moment, as late as possible.** Per resource the
+*account level* T is when every village would be full if the stock were spread perfectly:
+Σ clamp(room − production·T, 0, room) = Σ held, over the villages in the sender or receiver
+group (room = warehouse minus the buffer; held = stock + on the way; production estimated
+from the mine levels as in §10). A village's *level* is room − production·T: a big producer
+sits low, a small one high. Then, per resource:
+
+- **When to send:** only a village (sender group) that is full before H. Everything else
+  stays put, however unbalanced: no churn.
+- **How much:** down to its level (the most time per trip), whole merchant loads, above
+  the reserve, at-home stock only. In two tiers: the loads that keep it past H first, the
+  loads down to its level after, so short of merchants or room every village gets past H
+  before any goes further (and a village's merchants go to the resource that fills first).
+- **Where to:** receiver-group villages up to their level and never above
+  room − production·H (they must not fill before the next run themselves), nearest first.
+  A trip may take at most max(H, T) — what they accept leaves room for their production
+  that long. A village never sends and receives at once. **Emptier first** (2026-11-28,
+  the player asked whether it also finds villages that are really low): it doesn't send
+  *to fill* low villages (that is equalising, and churn), but where surplus goes, a
+  receiver's room counts in four bands of its level (0-25% … 75-100% full after the load),
+  each band costing a third of 10 fields more: an empty village wins over a nearly full one
+  up to 10 fields farther. Only where, never how much.
+- **When it can't help:** T before H means the account is full of that resource before
+  the next run: moving only delays it (it still ships what delays it, into room that stays
+  safe until H) and the summary says "spend it" (build, mint). Other reasons a village
+  still fills up are named per village: not enough merchants (an upgrade-the-market hint),
+  no room within reach, the reserve, or less than one load above its level.
+
+**Solver** (`core/balance-solver.js`): one min-cost flow on the §5 network,
+S → V_s (merchants) → P_sk (surplus, tiered) → R_rk (distance) → Z (room) plus an
+"unshipped" arc S → Z at a cost above any route; Z demands all surplus. So it ships as much
+as fits along the nearest routes in one resolve (K-nearest pruning as §5). Summary: villages
+that fill up before H and how many no longer do, last arrival, "every village full in" per
+resource, the ones that still fill up per reason; cards: "Full in 20:22 after arrival" of
+the receiver (past H by construction). The first version showed before → after ("21:57 →
+20:22"): it read as a warning, while a receiver filling a bit sooner is the point.
+
+**Not in v1:** combining with build mode (balance surplus into the villages that will
+spend it), a fairness order between senders when room is scarce (it maximises the loads
+shipped, then distance and emptiness), a trigger for villages that are low.
 
 ## User test checkpoints (non-blocking)
 

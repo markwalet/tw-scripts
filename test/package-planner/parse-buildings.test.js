@@ -36,9 +36,39 @@ test('parseBuildings: a row without mine cells has no mine levels (no guess)', (
   assert.equal(mines.has(102), true);
 });
 
-test('buildingsEntries: academy level and mine levels per village, in loadOverview shape', () => {
+const LEVELS_103 = { main: 22, barracks: 15, stable: 10, garage: 2, snob: 2, smith: 20, place: 1, statue: 1, market: 13, wood: 28, stone: 29, iron: 26, farm: 25, storage: 24, hide: 1, wall: 13 };
+
+test('buildingsEntries: academy and mine levels, every level and the queue per village, in loadOverview shape', () => {
   const { entries } = buildingsEntries(fixture);
-  assert.deepEqual(entries[2], [103, { academy: 2, mines: [28, 29, 26] }]);
+  assert.deepEqual(entries[2], [103, { academy: 2, mines: [28, 29, 26], levels: LEVELS_103, queue: [], queueEnd: null }]);
+});
+
+test('parseBuildings: every b_<building> level, whatever buildings the world has', () => {
+  const html = fixture.replace('<td class="upgrade_building b_wall">13</td>', '<td class="upgrade_building b_wall">13</td><td class="upgrade_building b_church">1</td>');
+  assert.deepEqual(parseBuildings(html).all.get(103), { ...LEVELS_103, church: 1 });
+});
+
+test('parseBuildings: queued steps from the queue icons, in order (file name = building)', () => {
+  const icon = (src) => `<div class="queue_icon"><img src="${src}" title="x - today at 21:32"></div>`;
+  const cdn = 'https://dsen.innogamescdn.com/asset/c2e59f13/graphic/buildings';
+  // The queue is the row's last (empty) cell.
+  const html = fixture.replace(/(<tr id="v_103"[\s\S]*?b_wall">13<\/td>\s*<td>)/, `$1${icon(`${cdn}/main.webp`)}${icon(`${cdn}/farm.png?1`)}${icon('./buildings_files/main(1).webp')}`);
+  assert.deepEqual(parseBuildings(html).queue.get(103), ['main', 'farm', 'main']);
+  assert.deepEqual(parseBuildings(html).queue.get(102), []);
+});
+
+test('parseBuildings: the queue ends at the last step\'s tooltip time (digits only, any language)', () => {
+  const cdn = 'https://dsen.innogamescdn.com/asset/c2e59f13/graphic';
+  // A cancel icon next to the building image, as the overview shows a red x on each step.
+  const icon = (b, tip, attr = 'title') => `<div class="queue_icon"><img src="${cdn}/delete_small.png"><img src="${cdn}/buildings/${b}.webp" ${attr}="${tip}"></div>`;
+  const put = (cells) => fixture.replace(/(<tr id="v_103"[\s\S]*?b_wall">13<\/td>\s*<td>)/, `$1${cells}`);
+  const p = parseBuildings(put(icon('storage', 'Warehouse - today at 12:01') + icon('main', 'Headquarters - today at 13:09')));
+  assert.deepEqual(p.queue.get(103), ['storage', 'main']);
+  assert.equal(p.queueEnd.get(103), 13 * 3600 + 9 * 60);
+  assert.equal(parseBuildings(put(icon('farm', 'Bauernhof - morgen um 01:15', 'data-title'))).queueEnd.get(103), 75 * 60, 'German, data-title');
+  assert.equal(parseBuildings(put(icon('farm', 'Farm - on 24.11. at 06:05:30'))).queueEnd.get(103), 6 * 3600 + 5 * 60 + 30, 'a date and seconds');
+  assert.equal(parseBuildings(put(icon('farm', ''))).queueEnd.get(103), null, 'no tooltip: unreadable');
+  assert.equal(p.queueEnd.get(102), null, 'no queue');
 });
 
 test('parseBuildings: header village count, no warnings on the real layout', () => {

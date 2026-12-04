@@ -66,6 +66,8 @@ function afterSending(world, sent) {
       from.res[k] -= t.res[k];
       to.inflight[k] += t.res[k];
     }
+    // The Trader overview's countdown: the last of what is on the way arrives then.
+    to.inflightSeconds = Math.max(to.inflightSeconds ?? 0, t.seconds);
   }
   return { villages };
 }
@@ -82,6 +84,35 @@ test('a rerun with the whole previous plan in flight plans no transports, same p
   const rerun = solveValid(afterSending(world, first.transports));
   assert.equal(rerun.packages, first.packages);
   assert.deepEqual(rerun.transports, []);
+});
+
+test('counting production: a rerun with the whole previous plan in flight plans nothing more', () => {
+  // Live, enc1 2026-11-28: sending everything and planning again at once found more to
+  // send. The production counted until the last arrival was forgotten on the rerun (what
+  // is on the way counted as there, but not when it arrives).
+  const world = {
+    villages: [
+      academy(1, 500, 500, [28000, 30000, 0], 0, { production: [3000, 3000, 10000] }),
+      academy(2, 510, 500, [10000, 0, 0], 0, { production: [5000, 5000, 5000] }),
+      village(3, 503, 504, [40000, 40000, 40000]), village(4, 507, 501, [50000, 20000, 30000]), village(5, 505, 497, [30000, 60000, 40000]),
+    ],
+  };
+  const options = { countProduction: true };
+  const first = solveValid(world, options);
+  assert.ok(first.transports.length >= 2);
+  const rerun = solveValid(afterSending(world, first.transports), options);
+  assert.equal(rerun.packages, first.packages);
+  assert.deepEqual(rerun.transports, []);
+});
+
+test('counting production: random reruns with the whole plan in flight plan nothing more', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const { world, options } = generateTinyWorld(seed);
+    const o = { ...options, countProduction: true };
+    const first = solveValid(world, o);
+    const rerun = solveValid(afterSending(world, first.transports), o);
+    assert.ok(rerun.transports.length === 0 || rerun.packages > first.packages, `seed ${seed}: ${rerun.packages} packages after ${first.packages}, ${rerun.transports.length} more transports`);
+  }
 });
 
 test('a rerun after a partial send plans only the rest: the same packages, nothing sent twice', () => {
