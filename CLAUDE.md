@@ -12,6 +12,8 @@ TribalWars scripts. Three of them live here:
   villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,
   group or all shown: one click = one POST of TW's own `command_back` form, never retried.
+  Farm space (Production overview) in one line. Reads the group selected in the game
+  (`game_data.group_id`), never another: TW remembers the group a page was asked for.
   Runs on any page.
 
 ## What this tool is (and the hard line)
@@ -54,6 +56,8 @@ src/
     settings-store.js  createSettingsStore({name, version, defaults, migrate}) ->
                    per-world load/save/migrate/export/import (key `${world}${name}`)
     i18n.js        createI18n({tables, marketToLang}) -> translator + market->lang
+    parse-prod.js  Production overview -> per village resources, storage, merchants, pop
+                   (planner + Troop Overview's farm space); also exports RES
     html.js        parseHtml() -> light element tree + find/findAll/textOf/intOf. Pure (no
                    DOM), so page parsers unit-test in Node against saved pages
     overview.js    premium overview header keys, village count, paging, group menu

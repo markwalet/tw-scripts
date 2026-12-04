@@ -7,7 +7,8 @@ import * as tw from './adapter/tw.js';
 import { resolveLang, makeTranslator } from './core/i18n.js';
 import { loadOverview } from '../shared/load-overview.js';
 import { parseCombined, parseSupport } from './core/parse-units.js';
-import { summary, popOf } from './core/troops.js';
+import { summary, popOf, farmSpace } from './core/troops.js';
+import { prodEntries } from '../shared/parse-prod.js';
 import { recallFields, recallOutcome } from './core/recall.js';
 import { loadCommands, sumCommands } from './core/parse-commands.js';
 import { createPopup } from './ui/popup.js';
@@ -37,21 +38,23 @@ const popup = createPopup({
 
 /** @param {'complete' | 'away_detail' | 'support_detail'} type @param {typeof parseCombined | typeof parseSupport} parse */
 const read = (type, parse) =>
-  loadOverview({ fetchPage: (p) => tw.fetchText(tw.unitsUrl(type, p)), parse: /** @type {any} */ (parse), expected: env.villages, label: type });
+  // The account's village count only holds for "all"; a group's count comes from its page.
+  loadOverview({ fetchPage: (p) => tw.fetchText(tw.unitsUrl(type, p)), parse: /** @type {any} */ (parse), expected: env.group ? null : env.villages, label: type });
 
 async function load() {
   if (busy) return;
   busy = true;
   popup.render({ status: 'loading' });
   try {
-    const [out, inn, combined, back] = await Promise.all([
+    const [prod, out, inn, combined, back] = await Promise.all([
+      loadOverview({ fetchPage: (p) => tw.fetchText(tw.prodUrl(p)), parse: prodEntries, expected: env.group ? null : env.villages, label: 'prod' }),
       read('away_detail', parseSupport), read('support_detail', parseSupport), read('complete', parseCombined),
       loadCommands({ fetchPage: (p) => tw.fetchText(tw.commandsUrl('return', p)) }),
     ]);
     const units = /** @type {import('./core/parse-units.js').Unit[]} */ (combined.first.units);
     const villages = /** @type {Array<import('./core/parse-units.js').Place & import('./core/parse-units.js').VillageTroops>} */ ([...combined.byId.values()]);
     const stacksOf = (/** @type {typeof out} */ r) => [...r.byId.values()].flatMap((e) => /** @type {any} */ (e).stacks);
-    const warnings = [...out.warnings, ...inn.warnings, ...combined.warnings, ...back.warnings];
+    const warnings = [...prod.warnings, ...out.warnings, ...inn.warnings, ...combined.warnings, ...back.warnings];
     const returning = sumCommands(back.commands, back.units, units);
     // One unit order everywhere (the three pages share it; say so if TW ever differs).
     const keys = (/** @type {any} */ r) => r.first.units.map((/** @type {{ key: string }} */ u) => u.key).join();
@@ -67,6 +70,8 @@ async function load() {
       out: sent,
       in: received,
       forms: { out: /** @type {any} */ (out.first).form ?? null, in: /** @type {any} */ (inn.first).form ?? null },
+      farm: farmSpace([...prod.byId.values()]),
+      group: env.group ? (prod.groups?.find(([id]) => id === env.group)?.[1] ?? String(env.group)) : null,
       own: new Map(villages.map((v) => [v.id, { id: v.id, name: v.name, x: v.x, y: v.y }])),
       villages: villages.length,
       time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseCombined, parseSupport } from '../../src/troop-overview/core/parse-units.js';
-import { summary, groupStacks, popOf, fmt, matches, villagesOf, afterRecall } from '../../src/troop-overview/core/troops.js';
+import { summary, groupStacks, popOf, fmt, matches, villagesOf, afterRecall, farmSpace } from '../../src/troop-overview/core/troops.js';
 import { recallFields, recallOutcome } from '../../src/troop-overview/core/recall.js';
 
 const fixture = (f) => readFileSync(new URL(`../fixtures/troop-overview/${f}`, import.meta.url), 'utf8');
@@ -142,4 +142,11 @@ test('recallOutcome: still listed / error box / not the overview / HTTP error ->
   assert.deepEqual(recallOutcome({ status: 200, html: `<div class="error_box">\n  <b>Not</b> possible\n</div>${html}` }, stacks), { ok: false, reason: 'game', message: 'Not possible' });
   assert.deepEqual(recallOutcome({ status: 200, html: '<html>bot protection</html>' }, stacks), { ok: false, reason: 'unknown' });
   assert.deepEqual(recallOutcome({ status: 503, html: '' }, stacks), { ok: false, reason: 'http', message: 'HTTP 503' });
+});
+
+test('farmSpace: used / max / free over the villages; full = no space left; most free first', () => {
+  const v = (id, used, max) => ({ id, name: `V${id}`, x: id, y: id, pop: { used, max } });
+  const f = farmSpace([v(1, 24000, 24000), v(2, 20000, 24000), v(3, 23000, 24000), { id: 4, name: 'V4', x: 4, y: 4, pop: null }]);
+  assert.deepEqual({ used: f.used, max: f.max, free: f.free, full: f.full, villages: f.villages }, { used: 67000, max: 72000, free: 5000, full: 1, villages: 3 });
+  assert.deepEqual(f.most.map((m) => [m.place.id, m.free]), [[2, 4000], [3, 1000]]);
 });

@@ -25,6 +25,7 @@ import { fmt, groupStacks, placeLabel, villagesOf, afterRecall } from '../core/t
  *   | { status: 'done', units: Unit[], summary: ReturnType<typeof import('../core/troops.js').summary>,
  *       out: Stack[], in: Stack[], forms: { out: RecallForm | null, in: RecallForm | null },
  *       returningTypes: Array<[string, number]>,
+ *       farm: ReturnType<typeof import('../core/troops.js').farmSpace>, group: string | null,
  *       own: Map<number, Place>, villages: number, time: string, warnings: string[] }} View
  *   returningTypes: what "returning" is made of, pop per command type (back, other_back, return…)
  */
@@ -52,6 +53,8 @@ const CSS = `
 .tto-root .tto-sum .tto-zero{color:#b09a70}
 .tto-root .tto-sum tr.tto-total td{font-weight:bold;border-top:1px solid #c1a264}
 .tto-root .tto-sum tr.tto-received td{font-style:italic}
+.tto-root .tto-farm{margin:4px 0 0;font-size:11px}
+.tto-root .tto-farm b{font-size:12px}
 .tto-root .tto-tabs{display:flex;gap:4px;margin:10px 0 0}
 .tto-root .tto-tabs .btn{flex:1}
 .tto-root .tto-tabs .btn.tto-on{background:#c1a264;color:#000;font-weight:bold}
@@ -194,6 +197,19 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
     ]);
   }
 
+  /** One line: farm space used / max, free, full villages; the most free ones on hover. @param {Done} v */
+  function farmLine(v) {
+    const f = v.farm;
+    if (!f.villages) return null;
+    const title = f.most.length ? [t('farmMost'), ...f.most.map((m) => `${placeLabel(m.place)}: ${fmt(m.free)}`)].join('\n') : null;
+    return h('div', { className: 'tto-farm', title }, [
+      `${t('farm')} `,
+      h('b', { text: fmt(f.free) }),
+      ` ${fill(t('farmFree'), { used: fmt(f.used), max: fmt(f.max) })}`,
+      f.full ? h('span', { className: 'tto-muted', text: ` · ${f.full === 1 ? t('farmFullOne') : fill(t('farmFull'), { n: fmt(f.full) })}` }) : null,
+    ].filter((x) => x != null));
+  }
+
   /** @param {Done} v */
   function controls(v) {
     const reset = () => { state.open.clear(); state.armed = 0; };
@@ -311,9 +327,10 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
     else {
       listEl = h('div', { className: 'tto-list' });
       body = [
-        head(fill(t('readAt'), { villages: fmt(view.villages), time: view.time })),
+        head(fill(t(view.group ? 'readAtGroup' : 'readAt'), { group: view.group ?? '', villages: fmt(view.villages), time: view.time })),
         view.warnings.length ? h('ul', { className: 'tto-warn' }, view.warnings.map((w) => h('li', { text: w }))) : null,
         summaryTable(view),
+        farmLine(view),
         ...controls(view),
         listEl,
       ];

@@ -18,30 +18,39 @@ export const { register, storage, market, fetchText, showDialog, isMobile, toast
 /** TW's own error toast, shown a bit longer than a success. @param {string} msg */
 export const errorToast = (msg) => { if (w.UI && typeof w.UI.ErrorMessage === 'function') w.UI.ErrorMessage(msg, 5000); };
 
-/** Facts about the session the script needs. */
+/** Facts about the session the script needs. group: the village group selected in the game (0 = all). */
 export function env() {
   const g = base.gd();
   const villages = parseInt(g.player?.villages, 10);
+  const group = parseInt(g.group_id, 10);
   return {
     world: String(g.world ?? ''),
     premium: base.premium(),
     villages: Number.isFinite(villages) ? villages : null,
+    group: Number.isFinite(group) && group > 0 ? group : 0,
   };
 }
 
+// Every overview is read for the group selected in the game: the game remembers the group
+// a page was last asked for, so asking for any other would change the player's selection.
+const group = () => env().group;
+
 /**
- * The premium troop overview. TW remembers the last type asked for: `complete` is read
- * last, so the player's own overview opens on "combined" afterwards.
+ * The premium troop overview, for the selected group. TW remembers the last type asked
+ * for: `complete` is read last, so the player's own overview opens on "combined" afterwards.
  * @param {'complete' | 'away_detail' | 'support_detail'} type
  * @param {number} page  -1 = all on one page
  */
-export const unitsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=units&type=${type}&group=0&page=${page}`;
+export const unitsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=units&type=${type}&group=${group()}&page=${page}`;
+
+/** The premium Production overview (population per village: farm space). @param {number} page */
+export const prodUrl = (page) => `${base.linkBase()}overview_villages&mode=prod&group=${group()}&page=${page}`;
 
 /**
  * The premium commands overview, one filter (`return` = own troops coming home).
  * @param {'return'} type @param {number} page  -1 = all on one page (at most 1000 rows)
  */
-export const commandsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=commands&type=${type}&group=0&page=${page}`;
+export const commandsUrl = (type, page) => `${base.linkBase()}overview_villages&mode=commands&type=${type}&group=${group()}&page=${page}`;
 
 /** Link to an info page (player, tribe, village); `&t=` when sitting. @param {string} screen @param {number} id */
 export const infoUrl = (screen, id) => withSitter(`${base.linkBase()}${screen}&id=${id}`, base.gd().player || {});

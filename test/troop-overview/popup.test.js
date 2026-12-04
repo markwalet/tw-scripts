@@ -57,7 +57,8 @@ function setup() {
   });
   popup.render({
     status: 'done', units: c.units, summary: summary(c.units, villages, out, received), out, in: received,
-    forms: { out: away.form, in: inn.form }, returningTypes: [['back', 1200], ['return', 30]], own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
+    forms: { out: away.form, in: inn.form }, returningTypes: [['back', 1200], ['return', 30]],
+    farm: { used: 900, max: 1200, free: 300, full: 1, villages: 2, most: [{ place: { id: 1, name: 'A', x: 500, y: 500 }, free: 300 }] }, group: null, own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
   });
   return { host: () => host, calls, toasts, out, received };
 }
@@ -140,7 +141,7 @@ test('popup: a refused withdraw -> TW error toast, the stacks stay', async () =>
     toast: (m) => toasts.push(['ok', m]), errorToast: (m) => toasts.push(['error', m]), onRefresh: () => {},
     recall: async () => ({ ok: false, reason: 'game', message: 'Not possible' }),
   });
-  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, returningTypes: [], own: new Map(), villages: 2, time: '', warnings: [] });
+  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, returningTypes: [], farm: { used: 0, max: 0, free: 0, full: 0, villages: 0, most: [] }, group: 'Offense', own: new Map(), villages: 2, time: '', warnings: [] });
   click(all(host, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0]);
   await sleep(250);
   assert.deepEqual(toasts, [['error', 'Not possible']]);
@@ -153,4 +154,11 @@ test('popup: summary rows on the way / returning; "returning" says what it is ma
   const ret = all(sum, (e) => e.tag === 'td' && e.textContent === 'Returning')[0];
   assert.ok(all(sum, (e) => e.tag === 'td' && e.textContent === 'On the way').length === 1);
   assert.equal(ret.attrs.title, 'Your own troops coming home\nSupport you withdrew: 1.200 Pop.\nAttacks coming home: 30 Pop.');
+});
+
+test('popup: farm space in one line (free of max, used, full villages), the most free villages on hover', () => {
+  const { host } = setup();
+  const farm = all(host(), (e) => e.className === 'tto-farm')[0];
+  assert.equal(farm.textContent, 'Farm space free: 300 of 1.200 (900 used) · 1 village full');
+  assert.equal(farm.attrs.title, 'Most free space:\nA (500|500): 300');
 });

@@ -180,3 +180,22 @@ export function afterRecall(units, sum, stacks, dir) {
     received: dir === 'in' ? row(sum.received.counts, theirs, -1) : sum.received,
   };
 }
+
+/**
+ * Farm space over the villages read (Production overview: used / max population per
+ * village). Free = what can still be trained or built; full = no space left.
+ * @param {Array<{ id: number, name: string, x: number, y: number, pop?: { used: number, max: number } | null }>} villages
+ * @param {number} [top]  how many villages with the most free space to name
+ */
+export function farmSpace(villages, top = 5) {
+  const known = villages.filter((v) => v.pop);
+  const free = (/** @type {typeof known[number]} */ v) => Math.max(0, (v.pop?.max ?? 0) - (v.pop?.used ?? 0));
+  return {
+    used: known.reduce((n, v) => n + (v.pop?.used ?? 0), 0),
+    max: known.reduce((n, v) => n + (v.pop?.max ?? 0), 0),
+    free: known.reduce((n, v) => n + free(v), 0),
+    full: known.filter((v) => free(v) === 0).length,
+    villages: known.length,
+    most: [...known].sort((a, b) => free(b) - free(a)).slice(0, top).filter((v) => free(v) > 0).map((v) => ({ place: { id: v.id, name: v.name, x: v.x, y: v.y }, free: free(v) })),
+  };
+}
