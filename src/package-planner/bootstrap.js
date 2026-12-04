@@ -205,7 +205,7 @@ async function calculate() {
 
     popup.render({ status: 'calculating' });
     await afterPaint();
-    const input = solverInput({ villages, academyLevels, mineLevels, incoming: incoming.byId, senders, receivers, config: cfg });
+    const input = solverInput({ villages, academyLevels, mineLevels, incoming: incoming.byId, arrivals: incoming.lastArrival, senders, receivers, config: cfg });
     const limits = solverOptions(settings, target?.missing);
     const plan = solve(input.world, { ...input.options, ...limits });
     const view = planView(plan, prod.byId, storable.packages);

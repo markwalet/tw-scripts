@@ -9,9 +9,9 @@ const fixture = readFileSync(new URL('../fixtures/package-planner/trader-inc.htm
 test('parseIncoming: one transport per row: target village id (not the origin or sender) and its resources', () => {
   const { transports, warnings } = parseIncoming(fixture);
   assert.deepEqual(transports, [
-    { key: '#1082210', to: 2005, res: [0, 0, 1000] },
-    { key: '#1082211', to: 2005, res: [28000, 30000, 0] },
-    { key: '#1082212', to: 2001, res: [5000, 4000, 2500] },
+    { key: '#1082210', to: 2005, res: [0, 0, 1000], seconds: 211 },
+    { key: '#1082211', to: 2005, res: [28000, 30000, 0], seconds: 422 },
+    { key: '#1082212', to: 2001, res: [5000, 4000, 2500], seconds: 2320 },
   ]);
   assert.deepEqual(warnings, []);
 });
@@ -34,6 +34,8 @@ test('loadIncoming: sums what is on the way per target village, one request', as
   const r = await loadIncoming({ fetchPage: async (p) => (asked.push(p), fixture) });
   assert.deepEqual(asked, [-1]);
   assert.deepEqual([...r.byId], [[2005, [28000, 30000, 1000]], [2001, [5000, 4000, 2500]]]);
+  // Per target: when the last of it arrives (the "arrives in" countdown, not the clock).
+  assert.deepEqual([...r.lastArrival], [[2005, 422], [2001, 2320]]);
   assert.deepEqual(r.warnings, []);
 });
 

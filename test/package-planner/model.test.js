@@ -112,3 +112,12 @@ test('totalProduction: mine levels of all villages per hour, world speed and bas
   assert.deepEqual(totalProduction([[30, 30, 30], [1, 0, 25], null], { speed: 2, baseProduction: 30 }), [4860, 4860, 7055]);
   assert.deepEqual(totalProduction([[30, 1, 1]], { speed: null }), [2400, 30, 30], 'unknown speed and base: 1 and 30');
 });
+
+test('solverInput: the last arrival of what is on the way goes with it (seconds)', () => {
+  const { world } = solverInput({
+    villages: [prodVillage(1), prodVillage(2)], academyLevels: new Map([[1, 1]]), config,
+    incoming: new Map([[1, [100, 0, 0]]]), arrivals: new Map([[1, 422]]),
+  });
+  assert.equal(world.villages.find((v) => v.id === 1).inflightSeconds, 422);
+  assert.equal(world.villages.find((v) => v.id === 2).inflightSeconds, undefined);
+});
