@@ -105,6 +105,22 @@ test('counting production: a rerun with the whole previous plan in flight plans 
   assert.deepEqual(rerun.transports, []);
 });
 
+test('a target only a few units short gets no card: its own production completes the package', () => {
+  // Live, enc1 2026-12-06: "1 wood, 1 clay" for a package a unit short, on every plan.
+  const world = {
+    villages: [
+      academy(1, 500, 500, [28000, 29999, 25000], 0, { production: [9500, 9500, 9500] }),
+      village(2, 502, 500, [1000, 1000, 1000]),
+    ],
+  };
+  const plan = solve(world, {});
+  assert.equal(plan.packages, 1);
+  assert.deepEqual(plan.transports, []);
+  // Without production nothing completes it: the 1 clay is sent.
+  const noProd = solve({ villages: [academy(1, 500, 500, [28000, 29999, 25000], 0), world.villages[1]] }, {});
+  assert.deepEqual(noProd.transports.map((t) => t.res), [[0, 1, 0]]);
+});
+
 test('counting production: a slow transport already on the way credits no more than the longest own trip', () => {
   // Live, enc1 2026-12-06: clay arriving in ~2 h credited 2 h of production, so every plan
   // sent 1-clay top-ups for packages that only exist hours later.

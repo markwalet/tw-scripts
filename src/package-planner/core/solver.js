@@ -66,6 +66,9 @@ export const DEFAULTS = Object.freeze({
   countProduction: false,
   /** Noble target: stop at this many packages. */
   maxPackages: Infinity,
+  /** A target's transports are left out when together no more than its own production in
+   *  this many seconds (rounding noise, see withoutNoise). 0 = keep every transport. */
+  noiseSeconds: 60,
   /** Prune: each source only ships to its K nearest academies… */
   nearestAcademies: 20,
   /** …unless sources × academies is at most this: then every pair is kept. On an account
@@ -142,7 +145,37 @@ export function solve(world, options = {}) {
     if (!better(p, best)) break;
     best = p;
   }
-  return best;
+  return withoutNoise(best, world, o);
+}
+
+/**
+ * Leave out a target's transports when all of them together are no more than what it
+ * makes itself in `noiseSeconds` (default a minute): a card of "1 wood, 1 clay" for a
+ * package that is a unit short. Topping up to exactly a whole package, then the game
+ * flooring stock and countdowns, made such a card come back on every plan (live, enc1
+ * 2026-12-06). The package still counts: the target's own production completes it.
+ * @param {ReturnType<typeof solveOnce>['plan']} plan @param {{ villages: Village[] }} world @param {typeof DEFAULTS} o
+ */
+function withoutNoise(plan, world, o) {
+  const byId = new Map(world.villages.map((v) => [v.id, v]));
+  /** @type {Map<number, Res>} */
+  const load = new Map();
+  for (const t of plan.transports) load.set(t.to, /** @type {Res} */ ((load.get(t.to) ?? [0, 0, 0]).map((n, k) => n + t.res[k])));
+  const noise = new Set([...load].filter(([id, l]) => {
+    const prod = byId.get(id)?.production;
+    return !!prod && l.every((n, k) => n <= (prod[k] * o.noiseSeconds) / 3600);
+  }).map(([id]) => id));
+  if (!noise.size) return plan;
+  const transports = plan.transports.filter((t) => !noise.has(t.to));
+  const dropped = plan.transports.filter((t) => noise.has(t.to)).reduce((sum, t) => sum + t.merchants, 0);
+  return {
+    ...plan,
+    transports,
+    merchants: transports.reduce((sum, t) => sum + t.merchants, 0),
+    longestSeconds: transports.reduce((m, t) => Math.max(m, t.seconds), 0),
+    resourceHours: transports.reduce((sum, t) => sum + ((t.res[0] + t.res[1] + t.res[2]) * t.seconds) / 3600, 0),
+    merchantsLeft: plan.merchantsLeft + dropped,
+  };
 }
 
 /** One solve under the options' travel cap. `work` = Dijkstra steps it took. */
