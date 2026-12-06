@@ -117,8 +117,6 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
   let stop = null;
   /** Game errors in a row (any success resets it); the second stops everything. */
   let gameErrors = 0;
-  /** After a game error, focus stays put: the next send is a deliberate click, not a held Enter. */
-  let holdFocus = false;
   /** Requests waiting for an answer, across plans: strictly one at a time (spec §7). */
   let inFlight = 0;
   /** Buttons stay disabled until the lock is over AND the previous answer has arrived. */
@@ -135,14 +133,15 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
    * answer has arrived and LOCK_MS has passed, whichever is later, so each pre-check uses
    * the game's latest numbers. The item moves to the bottom at once (list keeps its height,
    * so TW's centred dialog doesn't jump); then focus goes to the next button, so holding
-   * Enter walks down the list (not after a game error: see holdFocus).
+   * Enter walks down the list, also past one game error (live, enc1 2026-12-06: "not enough
+   * resources" right after troops were queued must not stop a held Enter); two in a row
+   * stop everything.
    * @param {number | string} key @param {Req} req
    */
   function click(key, req) {
     if (busy() || stop || send.status.has(key)) return;
     const s = send;
     s.locked = true;
-    holdFocus = false;
     inFlight += 1;
     s.status.set(key, 'pending');
     const payload = req.action === 'call' ? requestPayload(req.sent, req.target) : transportPayload(req.sent[0]);
@@ -154,7 +153,6 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
       if (o.ok) gameErrors = 0;
       else if (o.reason !== 'game') stop ??= o;
       else if (++gameErrors >= 2) stop ??= { ok: false, reason: 'repeated', message: o.message };
-      else holdFocus = true;
       if (s === send) {
         if (o.ok) {
           s.status.set(key, 'sent');
@@ -166,14 +164,14 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
         }
         recheck();
       }
-      if (!busy() && !holdFocus) focusNext = true;
+      if (!busy()) focusNext = true;
       render(view);
     });
     render(view);
     setTimeout(() => {
       if (s !== send) return;
       s.locked = false;
-      if (!busy() && !holdFocus) focusNext = true;
+      if (!busy()) focusNext = true;
       render(view);
     }, LOCK_MS);
   }
@@ -475,7 +473,6 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     if (next !== view) {
       send = fresh();
       focusNext = next.status === 'done';
-      holdFocus = false;
       byTarget = new Map();
       if (next.status === 'done') {
         for (const x of next.transports) {
@@ -507,7 +504,7 @@ export function createPopup({ t, show, storeUrl, mobile, toast, onCalculate, get
     const lostSendFocus = focusFree && active !== document.activeElement && !!active?.classList?.contains('pp-send');
     if (focusNext || lostSendFocus) {
       focusNext = false;
-      if (focusFree && firstSend && !mobile && !holdFocus) firstSend.focus(); // mobile: tap only, no Enter-hold
+      if (focusFree && firstSend && !mobile) firstSend.focus(); // mobile: tap only, no Enter-hold
     }
   }
 

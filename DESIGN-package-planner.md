@@ -60,8 +60,10 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 
 **Failure / captcha** (#19): a card the game refuses (its own error message, e.g. "Not
 enough resources available") is marked `✗ Failed` with that message and offers **its own**
-*Send village by village* rows (§7); every other card stays usable, but focus does **not**
-move on: the next send is a deliberate click, not a held Enter. The game's message is shown
+*Send village by village* rows (§7); every other card stays usable and focus moves on as
+after a success, so a held Enter keeps going (changed 2026-12-06: a single "not enough
+resources" right after troops were queued stopped the run; the two-in-a-row stop below is
+the guard). The game's message is shown
 as plain text (several errors come as an HTML list: items joined). **Two game errors in a
 row** stop everything like the failures below (`The game refused twice in a row … refresh the
 page and run the script again`): some refusals hold for every card (stale session,
@@ -412,8 +414,8 @@ Export/import and schema migration follow timetool2's `settings.js`.
   village* and Recalculate stay disabled while a request is pending (so every answer
   belongs to the plan on screen; a new plan re-reads the overviews after it, so it needs no
   numbers from the old plan's answers). Holding Enter still walks the list: key repeats on
-  a disabled button do nothing, and focus moves on when it unlocks (not after a game
-  error, §1).
+  a disabled button do nothing, and focus moves on when it unlocks (also after one game
+  error; two in a row stop everything, §1).
 - Never one request per merchant; a row carries all three resources and N merchants.
 - Implemented (#6, `core/send.js` + `ui/popup.js`): `call` body is `target_id: 0` +
   `resource[src][wood|stone|iron]` for every source (zeros included). Outcomes: success
