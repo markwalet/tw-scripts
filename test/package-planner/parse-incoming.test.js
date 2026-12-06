@@ -80,3 +80,15 @@ test('loadIncoming: TW honours page=-1 (every row) and still links the pages -> 
   const r = await loadIncoming({ fetchPage: async (p) => pages[p] });
   assert.deepEqual([...r.byId], [[2005, [28000, 30000, 1000]], [2001, [5000, 4000, 2500]]]);
 });
+
+test('parseIncoming: the other layout: the amount inside span.res.<resource>, two in one cell -> each read on its own', () => {
+  // Real enc1 row (2026-12-06), ids/names faked: reading the cell joined "3.000 1.000" into 30001000.
+  const html = `<table id="trades_table"><tr class="row_a"><td><input type="checkbox" name="cancel[]" value="3482432" /></td>
+    <td><img src="/graphic/overview/trader/incoming.webp" alt="" title="Incoming" /></td>
+    <td><a href="/game.php?village=1&amp;screen=info_player&amp;id=9">Player</a></td>
+    <td><a href="/game.php?village=1&amp;screen=info_village&amp;id=2001">Village 1 (500|500) K55</a></td>
+    <td><a href="/game.php?village=1&amp;screen=info_village&amp;id=2002">Village 2 (501|500) K55</a></td>
+    <td>today at 12:24</td><td><span class="timer">0:00:47</span></td><td>4</td>
+    <td><span class="res wood">3<span class="grey">.</span>000</span> <span class="res iron">1<span class="grey">.</span>000</span> </td></tr></table>`;
+  assert.deepEqual(parseIncoming(html).transports, [{ key: '#3482432', to: 2002, res: [3000, 0, 1000], seconds: 47 }]);
+});

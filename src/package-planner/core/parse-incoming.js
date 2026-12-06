@@ -4,9 +4,12 @@
 //
 // Verified on a real enc1 page: one <tr> per transport in table#trades_table; the target
 // is the LAST info_village link of the row (the origin comes first; the sender is an
-// info_player link); each carried resource is an element with class wood/stone/iron
-// (`span.icon.header iron`) whose wrapper holds the amount ("1.000"); a resource that is
-// not carried is absent. No incoming merchants = no #trades_table. Never reads text labels.
+// info_player link); each carried resource is an element with class wood/stone/iron, in
+// one of two layouts (both seen on enc1, same page): an empty icon (`span.icon.header iron`)
+// whose wrapper holds the amount ("1.000"), or the amount inside it (`span.res wood`
+// "3.000", siblings in one cell: never read the cell, that joins "3.000 1.000" into
+// 30001000; live 2026-12-06). A resource that is not carried is absent. No incoming
+// merchants = no #trades_table. Never reads text labels.
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
 import { pageNumbers } from '../../shared/overview.js';
@@ -48,7 +51,9 @@ export function parseIncoming(html) {
     /** @type {Res} */
     const res = RES.map((k) => {
       const el = find(tr, (e) => hasClass(e, k));
-      return el ? intOf(textOf(el.parent || el)) : 0;
+      if (!el) return 0;
+      // The amount inside the element itself, else (an icon) in its wrapper.
+      return /\d/.test(textOf(el)) ? intOf(textOf(el)) : intOf(textOf(el.parent || el));
     });
     if (res.some((n) => !Number.isFinite(n))) {
       skipped += 1;
