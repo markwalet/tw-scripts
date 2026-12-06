@@ -105,6 +105,23 @@ test('counting production: a rerun with the whole previous plan in flight plans 
   assert.deepEqual(rerun.transports, []);
 });
 
+test('counting production: a slow transport already on the way credits no more than the longest own trip', () => {
+  // Live, enc1 2026-12-06: clay arriving in ~2 h credited 2 h of production, so every plan
+  // sent 1-clay top-ups for packages that only exist hours later.
+  const world = (inflightSeconds) => ({
+    villages: [
+      academy(1, 500, 500, [27000, 59999, 25000], 0, { production: [3000, 3000, 3000], inflight: [0, 0, 0], inflightSeconds }),
+      village(2, 502, 500, [40000, 40000, 40000]),
+    ],
+  });
+  const options = { countProduction: true };
+  const fast = solveValid(world(0), options);
+  const slow = solveValid(world(7200), options);
+  // The slow arrival must not make a package out of 2 hours of production.
+  assert.equal(slow.packages, fast.packages);
+  assert.deepEqual(slow.transports.map((t) => t.res), fast.transports.map((t) => t.res));
+});
+
 test('counting production: random reruns with the whole plan in flight plan nothing more', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const { world, options } = generateTinyWorld(seed);
