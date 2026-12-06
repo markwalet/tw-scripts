@@ -471,12 +471,11 @@ async function driver(scenario) {
         const failed = $$(`.pp-card[data-village="${before[1]}"]`)[0];
         check('failed card shows ✗ Failed and the game\'s message', failed.textContent.includes('✗ Failed') && failed.textContent.includes('Not enough merchants'), failed.textContent);
         check('other cards stay usable', sendButtons().length === before.length - 2 && sendButtons().every((b) => !b.disabled), sendButtons().length);
-        check('focus does not move on after a game error (the next send is a deliberate click)', !document.activeElement?.classList.contains('pp-send'), document.activeElement?.outerHTML);
-        document.activeElement?.click?.(); // still holding Enter: nothing is sent
-        check('holding Enter sends nothing after a game error', window.__posts.length === n, window.__posts.length);
-        sendButtons()[0].click();
+        // Changed 2026-12-06: one game error no longer stops a held Enter (two in a row do).
+        check('focus moves on after one game error', !!document.activeElement?.classList.contains('pp-send'), document.activeElement?.outerHTML);
+        document.activeElement?.click?.(); // still holding Enter: the next card sends
         await sleep(300);
-        check('the next card still sends', window.__posts.length === n + 1 && String(window.__posts[n].params.village) === before[2]
+        check('holding Enter sends the next card', window.__posts.length === n + 1 && String(window.__posts[n].params.village) === before[2]
           && $$(`.pp-card[data-village="${before[2]}"]`)[0].textContent.includes('✓ Sent'), window.__posts.map((p) => p.params.village));
         const fb = $$('button.pp-fallback');
         check('fallback offered on the failed card only', fb.length === 1 && fb[0].closest('.pp-card').getAttribute('data-village') === before[1], fb.length);
