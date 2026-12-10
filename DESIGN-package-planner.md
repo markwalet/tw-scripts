@@ -65,7 +65,8 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
   folded, the bar shows the settings in one line (`max 0:15 · All → All · reserve 0/0/0 ·
   0 merchants`).
 - **Published** (2026-12-10): the Noble Package Planner update above went live.
-- **AM Resource Planner made ready for submission** (2026-12-10, §10 "Submission"): the
+- **AM Resource Planner submitted** (2026-12-10, `aeebe46`, awaiting review; §10
+  "Submission"; renamed from Build Resource Planner, Dutch AM-grondstoffenplanner): the
   package planner's pair budget instead of a fixed 20 nearest per sender, a stack overflow
   on very large accounts fixed, the cards name buildings as the game does (any language),
   the actionable warnings and a "no Account Manager village" summary in English and Dutch.
@@ -885,7 +886,9 @@ Approved: the version from `503cce9` (§0). The update to submit (`dist/package-
 
 The AM Resource Planner and the Warehouse Balancer are submitted separately, each with
 its own banner (`build.mjs`) as the reviewer text. The AM Resource Planner
-(`dist/am-resource-planner.js`), new:
+(`dist/am-resource-planner.js`), submitted 2026-12-10 (`aeebe46`; categories Account
+Manager + Resources and trading; requires Premium Account + Account Manager; no user data;
+the description below in the form's BBCode, lists as plain dashes):
 
 > **AM Resource Planner** (premium account, Account Manager)
 > Plans market transports between your own villages so every village the Account Manager

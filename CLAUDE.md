@@ -9,8 +9,8 @@ TribalWars scripts. Three of them live here:
   plans market transports so academy villages can store noble resource packages. Spec:
   **`DESIGN-package-planner.md`** (§0: approval and the split). Same layering rules as
   below (adapter / pure core / ui). Its source tree also builds two more scripts: the
-  **AM Resource Planner** (ready for submission 2026-12-10, DESIGN-package-planner.md
-  §10 "Submission") and the **Warehouse Balancer** (not submitted yet).
+  **AM Resource Planner** (submitted 2026-12-10 as of `aeebe46`, awaiting review;
+  DESIGN-package-planner.md §10 "Submission") and the **Warehouse Balancer** (not submitted yet).
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
   villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,
