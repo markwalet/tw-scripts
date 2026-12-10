@@ -100,7 +100,12 @@ src/
     core/recall.js the page's form -> fields (units_back[v][]=stack id); outcome: the
                    game's redirect = done (NOT followed: it rebuilds the ~2 MB overview),
                    else its error box / stacks still listed. Feedback via TW's own toasts
-    ui/popup.js    summary table + tabs + filters; only the list re-renders on input
+    core/share.js  what is shown as TW BBCode ([player]/[ally]/[coord]/[unit]), plain
+                   lines (no table, no population: the player's choice): one group = a
+                   line per village; all shown = per group its units, then its villages.
+                   Copied by the popup's Share buttons (shared/dom.js copyText)
+    ui/popup.js    summary table + tabs + filters; only the list re-renders on input;
+                   links open in a new tab (the popup stays)
   test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
                    overview (away_detail, support_detail, complete) + commands (return)
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1

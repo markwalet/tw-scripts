@@ -12,6 +12,7 @@ import { prodEntries } from '../shared/parse-prod.js';
 import { recallFields, recallOutcome } from './core/recall.js';
 import { loadCommands, sumCommands } from './core/parse-commands.js';
 import { createPopup } from './ui/popup.js';
+import { copyText } from '../shared/dom.js';
 
 const t = makeTranslator(resolveLang('auto', tw.market()));
 
@@ -34,6 +35,7 @@ const popup = createPopup({
   onRefresh: () => load(),
   // One click = one request: the game's own form, with every stack the click covers.
   recall: (form, stacks) => tw.postForm(form.action, recallFields(form, stacks)).then((res) => recallOutcome(res, stacks)),
+  copy: copyText,
 });
 
 /** @param {'complete' | 'away_detail' | 'support_detail'} type @param {typeof parseCombined | typeof parseSupport} parse */

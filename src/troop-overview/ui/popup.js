@@ -7,10 +7,13 @@
 // villages that make them up. Recall works on what you see: a village, a group, or all
 // shown; each click is ONE request (the game's own form, all stacks of it at once), only
 // while no other request is open, at most one per 200 ms. "All shown" asks again first.
+// Share copies what you see as BBCode (core/share.js): one group, or every group shown.
+// Links open in a new tab: the popup stays.
 
 import { h, injectStyle } from '../../shared/dom.js';
 import { fill } from '../core/i18n.js';
 import { fmt, groupStacks, placeLabel, villagesOf, afterRecall } from '../core/troops.js';
+import { shareGroup, shareAll } from '../core/share.js';
 
 /** @typedef {import('../core/parse-units.js').Unit} Unit */
 /** @typedef {import('../core/parse-units.js').Stack} Stack */
@@ -71,6 +74,7 @@ const CSS = `
 .tto-root .tto-num{text-align:right;white-space:nowrap}
 .tto-root .tto-act{text-align:right;white-space:nowrap;width:1%}
 .tto-root .tto-act .btn{padding:1px 6px;font-size:11px}
+.tto-root .tto-act .btn+.btn{margin-left:3px}
 .tto-root .tto-sub td{padding:2px 4px 2px 18px;background:#f8efd5;font-size:11px;vertical-align:middle}
 .tto-root .tto-units{display:flex;flex-wrap:wrap;gap:2px 8px}
 .tto-root .tto-u{white-space:nowrap}
@@ -91,9 +95,10 @@ const CSS = `
  *   errorToast: (msg: string) => void,
  *   onRefresh: () => void,
  *   recall: (form: RecallForm, stacks: Stack[]) => Promise<RecallOutcome>,
+ *   copy: (text: string) => Promise<boolean>,
  * }} deps
  */
-export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, errorToast, onRefresh, recall }) {
+export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, errorToast, onRefresh, recall, copy }) {
   injectStyle('tto-style', CSS);
   const host = h('div', { className: `tto-root${mobile ? ' tto-mobile' : ''}` });
   let shown = false;
@@ -123,8 +128,17 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
   const unitChips = (units, counts) =>
     h('span', { className: 'tto-units' }, units.flatMap((u, i) => (counts[i] ? [h('span', { className: 'tto-u', title: u.title }, [h('img', { src: u.img, alt: '' }), fmt(counts[i])])] : [])));
 
-  /** @param {string} href @param {string} text */
-  const link = (href, text) => h('a', { href, text, on: { click: (/** @type {Event} */ e) => e.stopPropagation() } });
+  /** A link in a new tab (the popup stays). @param {string} href @param {string} text */
+  const link = (href, text) => h('a', { href, text, target: '_blank', rel: 'noopener', on: { click: (/** @type {Event} */ e) => e.stopPropagation() } });
+
+  /** @param {Done} v */
+  const shareOpts = (v) => ({ units: v.units, dir: state.dir, by: state.by, own: v.own, t });
+
+  /** Copies BBCode made on click (what is shown then). @param {() => string} make @param {string} label @param {string} title */
+  const shareButton = (make, label, title) => h('button', {
+    className: 'btn', type: 'button', text: label, title,
+    on: { click: (/** @type {Event} */ e) => { e.stopPropagation(); copy(make()).then((ok) => (ok ? toast(t('shared')) : errorToast(t('shareFailed')))); } },
+  });
 
   const formOf = (/** @type {Done} */ v) => v.forms[state.dir];
 
@@ -270,6 +284,7 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
     listEl.replaceChildren(
       h('div', { className: 'tto-bar' }, [
         h('span', { className: 'tto-muted', text: fill(t('found'), { groups: fmt(r.groups.length), villages: fmt(villages), pop: fmt(r.pop) }) }),
+        r.groups.length ? shareButton(() => shareAll(r.groups, shareOpts(v)), t('shareAllShown'), t('shareAllShownTitle')) : null,
         allBtn,
       ].filter((x) => x != null)),
       rows.length
@@ -294,9 +309,10 @@ export function createPopup({ t, show, mobile, infoUrl, ownVillageUrl, toast, er
       h('td', { className: 'tto-num tto-muted', text: count }),
       h('td', { className: 'tto-num', title: t('popTitle'), text: `${fmt(g.pop)} ${t('pop')}` }),
       h('td', {}, [unitChips(v.units, g.counts)]),
-      h('td', { className: 'tto-act' }, [form
-        ? recallButton(v, g.stacks, flat ? form.submitLabel : fill(t('recallAll'), { action: form.submitLabel }), fill(t('recallTitle'), { villages: fmt(g.villages), stacks: fmt(g.stacks.length) }))
-        : null].filter((x) => x != null)),
+      h('td', { className: 'tto-act' }, [
+        shareButton(() => shareGroup(g, shareOpts(v)), t('share'), t('shareTitle')),
+        form ? recallButton(v, g.stacks, flat ? form.submitLabel : fill(t('recallAll'), { action: form.submitLabel }), fill(t('recallTitle'), { villages: fmt(g.villages), stacks: fmt(g.stacks.length) })) : null,
+      ].filter((x) => x != null)),
     ]);
   }
 

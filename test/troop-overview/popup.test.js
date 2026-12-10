@@ -44,6 +44,7 @@ function setup() {
   let host = null;
   const calls = [];
   const toasts = [];
+  const copied = [];
   const popup = createPopup({
     t: makeTranslator('en'),
     show: (_id, el) => { host = el; },
@@ -54,13 +55,14 @@ function setup() {
     errorToast: (m) => toasts.push(['error', m]),
     onRefresh: () => {},
     recall: async (form, stacks) => { calls.push({ form, ids: stacks.map((s) => s.id) }); return { ok: true }; },
+    copy: async (text) => { copied.push(text); return true; },
   });
   popup.render({
     status: 'done', units: c.units, summary: summary(c.units, villages, out, received), out, in: received,
     forms: { out: away.form, in: inn.form }, returningTypes: [['back', 1200], ['return', 30]],
     farm: { used: 900, max: 1200, free: 300, full: 1, villages: 2, most: [{ place: { id: 1, name: 'A', x: 500, y: 500 }, free: 300 }] }, group: null, own: new Map([...away.entries.map(([id, e]) => [id, e.village])]), villages: villages.length, time: '12:00', warnings: [],
   });
-  return { host: () => host, calls, toasts, out, received };
+  return { host: () => host, calls, toasts, copied, out, received };
 }
 
 test('popup: one group row per player; opening one shows its villages (summed), not the own villages', () => {
@@ -76,8 +78,8 @@ test('popup: one group row per player; opening one shows its villages (summed), 
 test('popup: "Withdraw all" on a group = ONE request with every stack of that group; they leave the list', async () => {
   const { host, calls, toasts, out } = setup();
   const c = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group')).find((g) => g.textContent.includes('Player C'));
-  const btn = all(c, (e) => e.tag === 'button')[0];
-  assert.equal(btn.textContent, 'Withdraw all');
+  const btn = all(c, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0];
+  assert.ok(btn);
   click(btn);
   click(btn); // a second click while the first is open sends nothing
   await sleep(250);
@@ -107,7 +109,7 @@ test('popup: grouped by village, each row is one village with its own button (no
   select.listeners.change[0]({ target: { value: 'village' } });
   const groups = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group'));
   assert.ok(groups.every((g) => g.className.includes('tto-flat')));
-  assert.ok(groups.every((g) => all(g, (e) => e.tag === 'button')[0]?.textContent === 'Withdraw'));
+  assert.ok(groups.every((g) => all(g, (e) => e.tag === 'button').map((b) => b.textContent).join() === 'Share,Withdraw'));
 });
 
 test('popup: the summary has no "received" row when only own villages support each other', () => {
@@ -121,7 +123,7 @@ test('popup: support between your own villages withdrawn on "My support" also le
   const { host, calls, received } = setup();
   const ownGroup = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group')).find((g) => g.textContent.includes('Your own villages'));
   // Make the fixture's own-to-own stack the one standing in the other tab (same stack id).
-  click(all(ownGroup, (e) => e.tag === 'button')[0]);
+  click(all(ownGroup, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0]);
   await sleep(250);
   const tabIn = buttons(host(), 'Support in my villages')[0];
   assert.equal(calls.length, 1);
@@ -139,7 +141,7 @@ test('popup: a refused withdraw -> TW error toast, the stacks stay', async () =>
   const popup = createPopup({
     t: makeTranslator('en'), show: (_id, el) => { host = el; }, mobile: false, infoUrl: () => '', ownVillageUrl: () => '',
     toast: (m) => toasts.push(['ok', m]), errorToast: (m) => toasts.push(['error', m]), onRefresh: () => {},
-    recall: async () => ({ ok: false, reason: 'game', message: 'Not possible' }),
+    recall: async () => ({ ok: false, reason: 'game', message: 'Not possible' }), copy: async () => true,
   });
   popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, returningTypes: [], farm: { used: 0, max: 0, free: 0, full: 0, villages: 0, most: [] }, group: 'Offense', own: new Map(), villages: 2, time: '', warnings: [] });
   click(all(host, (e) => e.tag === 'button' && e.textContent === 'Withdraw all')[0]);
@@ -161,4 +163,51 @@ test('popup: farm space in one line (free of max, used, full villages), the most
   const farm = all(host(), (e) => e.className === 'tto-farm')[0];
   assert.equal(farm.textContent, 'Farm space free: 300 of 1.200 (900 used) · 1 village full');
   assert.equal(farm.attrs.title, 'Most free space:\nA (500|500): 300');
+});
+
+test('popup: links open in a new tab, so the popup stays', () => {
+  const { host } = setup();
+  const links = all(host(), (e) => e.tag === 'a' && !String(e.attrs.href).startsWith('#'));
+  assert.ok(links.length > 0);
+  assert.ok(links.every((a) => a.attrs.target === '_blank' && a.attrs.rel === 'noopener'));
+});
+
+test("popup: Share on a group copies that player's BBCode, without opening the group or sending anything", async () => {
+  const { host, calls, toasts, copied } = setup();
+  const c = all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-group')).find((g) => g.textContent.includes('Player C'));
+  click(all(c, (e) => e.tag === 'button' && e.textContent === 'Share')[0]);
+  await sleep(0);
+  assert.equal(copied.length, 1);
+  assert.ok(copied[0].startsWith('[b]My support at [player]Player C[/player]'), copied[0]);
+  assert.equal(calls.length, 0);
+  assert.equal(all(host(), (e) => e.tag === 'tr' && e.className.includes('tto-sub')).length, 0);
+  assert.deepEqual(toasts, [['ok', 'Copied as BBCode: paste it in a mail or forum post']]);
+});
+
+test('popup: "Share all shown" copies one row per group shown (search applies)', async () => {
+  const { host, copied } = setup();
+  const search = all(host(), (e) => e.tag === 'input')[0];
+  search.listeners.input[0]({ target: { value: 'Player C' } });
+  click(buttons(host(), 'Share all shown')[0]);
+  await sleep(0);
+  assert.equal(copied.length, 1);
+  assert.ok(copied[0].includes('[player]Player C[/player]'));
+  assert.ok(!copied[0].includes('Player A'));
+});
+
+test('popup: a refused clipboard -> error toast', async () => {
+  let host = null;
+  const toasts = [];
+  const c = parseCombined(fixture('complete.html'));
+  const away = parseSupport(fixture('away-detail.html'));
+  const out = away.entries.flatMap(([, e]) => e.stacks);
+  const popup = createPopup({
+    t: makeTranslator('en'), show: (_id, el) => { host = el; }, mobile: false, infoUrl: () => '', ownVillageUrl: () => '',
+    toast: (m) => toasts.push(['ok', m]), errorToast: (m) => toasts.push(['error', m]), onRefresh: () => {},
+    recall: async () => ({ ok: true }), copy: async () => false,
+  });
+  popup.render({ status: 'done', units: c.units, summary: summary(c.units, c.entries.map(([, v]) => v), out, []), out, in: [], forms: { out: away.form, in: null }, returningTypes: [], farm: { used: 0, max: 0, free: 0, full: 0, villages: 0, most: [] }, group: null, own: new Map(), villages: 2, time: '', warnings: [] });
+  click(buttons(host, 'Share all shown')[0]);
+  await sleep(0);
+  assert.deepEqual(toasts, [['error', 'Could not copy to the clipboard.']]);
 });

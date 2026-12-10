@@ -28,6 +28,27 @@ export function h(tag, props = {}, children = []) {
   return el;
 }
 
+/**
+ * Put text on the clipboard. The Clipboard API first; where the page refuses it, the old
+ * way: a hidden textarea of our own, selected and copied. Never throws.
+ * @param {string} text @returns {Promise<boolean>}
+ */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = /** @type {HTMLTextAreaElement} */ (h('textarea', { style: { position: 'fixed', top: '0', left: '0', opacity: '0' } }));
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
 /** Inject a <style> block once, keyed by id. */
 export function injectStyle(id, css) {
   if (document.getElementById(id)) return;
