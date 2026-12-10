@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseProd } from '../../src/package-planner/core/parse-prod.js';
+import { parseProd } from '../../src/shared/parse-prod.js';
 
 // Trimmed from the user's real enc1 Production overview (page=-1, 5 of the rows kept,
 // names/ids/coords replaced). Header links carry `order=storage_max` etc.

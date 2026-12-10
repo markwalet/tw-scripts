@@ -8,33 +8,17 @@ const w = /** @type {any} */ (window);
 
 import { createQueue } from '../../shared/queue.js';
 import { outcome } from '../core/send.js';
-import { withSitter } from '../core/urls.js';
+import { withSitter } from '../../shared/urls.js';
+import { twAdapter } from '../../shared/tw-adapter.js';
 
-/**
- * Register with TW's ScriptAPI. A no-op if unavailable; TW throws on an empty field when the
- * script is hosted (ScriptAPI.url set) — registering is optional, so that never stops us.
- */
-export function register(name, version, author, email) {
-  try {
-    w.ScriptAPI?.register?.(name, version, author, email);
-  } catch (err) {
-    console.warn('[Noble Package Planner] ScriptAPI.register:', err);
-  }
-}
+// Every request goes through ONE throttled queue: starts >= 200 ms apart (<= 5/s). Kept on
+// window so running the script again (a second quickbar click) shares it: still <= 5/s.
+/** @type {ReturnType<typeof createQueue>} */
+const queue = (w.__nppQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
 
-/** Browser storage for the settings store (blocked storage -> nothing kept, no crash). */
-export function storage() {
-  try {
-    return /** @type {Storage} */ (w.localStorage);
-  } catch {
-    return { getItem: () => null, setItem() {} };
-  }
-}
-
-/** Market/language code, e.g. "en" — the only language signal TW exposes. */
-export const market = () => String(w.game_data?.market ?? 'en');
-
-const gd = () => w.game_data || {};
+const base = twAdapter(w, { label: '[Noble Package Planner]', queue });
+export const { register, storage, market, fetchText, showDialog, isMobile, tooltips } = base;
+const gd = base.gd;
 
 /** Facts about the session the planner needs. */
 export function env() {
@@ -45,27 +29,10 @@ export function env() {
     market: market(),
     device: String(g.device ?? ''),
     version: String(g.majorVersion ?? ''),
-    // Both are set on a premium account (verified on enc1): prefer the feature flag.
-    premium: g.features?.Premium ? g.features.Premium.active === true : w.premium === true,
+    premium: base.premium(),
     sitting: parseInt(g.player?.sitter, 10) > 0,
     villages: Number.isFinite(villages) ? villages : null,
   };
-}
-
-// Every request goes through ONE throttled queue: starts >= 200 ms apart (<= 5/s). Kept on
-// window so running the script again (a second quickbar click) shares it: still <= 5/s.
-/** @type {ReturnType<typeof createQueue>} */
-const queue = (w.__nppQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
-
-/** GET a same-origin URL as text, through the throttled queue (`&t=` added when sitting). @param {string} url */
-export function fetchText(url) {
-  url = withSitter(url, gd().player || {});
-  return queue.add(() =>
-    fetch(url, { credentials: 'same-origin' }).then((res) => {
-      if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
-      return res.text();
-    }),
-  );
 }
 
 /**
@@ -155,47 +122,10 @@ export const buildingInfoXml = () => cachedXml('pp_buildinfo', '/interface.php?f
 export const cacheBuildingInfo = (xml) => cacheXml('pp_buildinfo', xml);
 
 /**
- * Show `host` in TW's native dialog. Dialog.show only accepts a string, a jQuery object
- * or a 1-arg function (Dialog.isContentValid), so wrap the node in $(…). Call ONCE;
- * later renders replace host's children (re-showing closes and fades in again).
- * @param {string} id
- * @param {HTMLElement} host
- * @param {() => void} onClose
- */
-export function showDialog(id, host, onClose) {
-  if (w.Dialog && typeof w.Dialog.show === 'function' && w.jQuery) {
-    w.Dialog.show(id, w.jQuery(host), onClose);
-    return;
-  }
-  // Outside the game (or TW changed): a plain overlay so the result is still visible.
-  const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center';
-  const box = document.createElement('div');
-  box.style.cssText = 'background:#f4e4bc;border:2px solid #7d5a29;padding:12px;max-height:90vh;overflow:auto';
-  box.appendChild(host);
-  overlay.appendChild(box);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) {
-      overlay.remove();
-      onClose();
-    }
-  });
-  document.body.appendChild(overlay);
-}
-
-/** True on TW's mobile site. */
-export const isMobile = () => gd().device ? gd().device !== 'desktop' : !!document.getElementById('mobileHeader');
-
-/**
  * The server clock now, seconds after midnight (TW's #serverTime "10:45:49"): build mode
  * turns the queue's end ("today at 13:09") into time left. null when not on the page.
  */
 export function serverClock() {
   const m = /(\d{1,2}):(\d{2}):(\d{2})/.exec(document.getElementById('serverTime')?.textContent ?? '');
   return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null;
-}
-
-/** Short in-game toast, if TW's UI helper exists. @param {string} msg */
-export function toast(msg) {
-  if (w.UI && typeof w.UI.SuccessMessage === 'function') w.UI.SuccessMessage(msg, 1500);
 }

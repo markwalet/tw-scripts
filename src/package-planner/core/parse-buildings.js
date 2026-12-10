@@ -15,7 +15,7 @@
 // end time read, no warning.
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
-import { headerVillageCount, pageNumbers } from './overview.js';
+import { headerVillageCount, pageNumbers } from '../../shared/overview.js';
 
 /** @typedef {import('../../shared/html.js').El} El */
 

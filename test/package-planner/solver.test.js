@@ -7,6 +7,7 @@ import { bruteForce, planModelCost } from './fixtures/brute-force.js';
 import { balancerFailures } from './fixtures/balancer-failures.js';
 import { academyHeavy } from './fixtures/academy-heavy.js';
 import { academyHeavyProduction } from './fixtures/academy-heavy-production.js';
+import { academyDense } from './fixtures/academy-dense.js';
 
 /** Shorthand village: id, coords, resources, merchants; full 400k warehouse. */
 const village = (id, x, y, res, merchants = 100, extra = {}) => ({
@@ -103,6 +104,39 @@ test('counting production: a rerun with the whole previous plan in flight plans 
   const rerun = solveValid(afterSending(world, first.transports), options);
   assert.equal(rerun.packages, first.packages);
   assert.deepEqual(rerun.transports, []);
+});
+
+test('a target only a few units short gets no card: its own production completes the package', () => {
+  // Live, enc1 2026-12-06: "1 wood, 1 clay" for a package a unit short, on every plan.
+  const world = {
+    villages: [
+      academy(1, 500, 500, [28000, 29999, 25000], 0, { production: [9500, 9500, 9500] }),
+      village(2, 502, 500, [1000, 1000, 1000]),
+    ],
+  };
+  const plan = solve(world, {});
+  assert.equal(plan.packages, 1);
+  assert.deepEqual(plan.transports, []);
+  // Without production nothing completes it: the 1 clay is sent.
+  const noProd = solve({ villages: [academy(1, 500, 500, [28000, 29999, 25000], 0), world.villages[1]] }, {});
+  assert.deepEqual(noProd.transports.map((t) => t.res), [[0, 1, 0]]);
+});
+
+test('counting production: a slow transport already on the way credits no more than the longest own trip', () => {
+  // Live, enc1 2026-12-06: clay arriving in ~2 h credited 2 h of production, so every plan
+  // sent 1-clay top-ups for packages that only exist hours later.
+  const world = (inflightSeconds) => ({
+    villages: [
+      academy(1, 500, 500, [27000, 59999, 25000], 0, { production: [3000, 3000, 3000], inflight: [0, 0, 0], inflightSeconds }),
+      village(2, 502, 500, [40000, 40000, 40000]),
+    ],
+  });
+  const options = { countProduction: true };
+  const fast = solveValid(world(0), options);
+  const slow = solveValid(world(7200), options);
+  // The slow arrival must not make a package out of 2 hours of production.
+  assert.equal(slow.packages, fast.packages);
+  assert.deepEqual(slow.transports.map((t) => t.res), fast.transports.map((t) => t.res));
 });
 
 test('counting production: random reruns with the whole plan in flight plan nothing more', () => {
@@ -377,6 +411,25 @@ test('most packages first, then the earliest last arrival: a tighter travel cap 
   const plan = solveValid(world, options);
   assert.ok(plan.packages >= 72, `${plan.packages} packages`);
   assert.ok(plan.longestSeconds <= 20 * 60, `last arrival ${plan.longestSeconds} s`);
+});
+
+test('dense real account: wood spread thin still reaches the academies (pair budget, not 20 nearest)', () => {
+  // 236 villages, 211 academies: 20 nearest academies per source planned 26 packages.
+  const { world, options } = academyDense;
+  const plan = solveValid(world, { ...options, countProduction: true, maxTravelSeconds: 30 * 60 });
+  assert.ok(plan.packages >= 80, `${plan.packages} packages`);
+  assert.ok(plan.longestSeconds <= 30 * 60, `last arrival ${plan.longestSeconds} s`);
+});
+
+test('work budget: past it every package that fits is kept; the count stays, the plan stays valid', () => {
+  // The real account needs ~4 M steps at 0:30. Half of that still finds every package
+  // (measured: 2 M 85, 1 M 80, 0.5 M 75 of 85): the default 4 M keeps that margin.
+  const { world, options } = academyDense;
+  const o = { ...options, countProduction: true, maxTravelSeconds: 30 * 60, capFactors: [], capTighten: 0 };
+  const picky = solveValid(world, { ...o, fillWork: Infinity });
+  const budget = solveValid(world, { ...o, fillWork: 2e6 });
+  assert.ok(budget.packages >= picky.packages - 1, `${budget.packages} vs ${picky.packages} packages`);
+  assert.ok(budget.longestSeconds <= 30 * 60);
 });
 
 for (const [name, { world, options, expected }] of Object.entries(balancerFailures)) {

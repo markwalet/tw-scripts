@@ -34,3 +34,10 @@ export function createI18n({ tables, marketToLang = {} }) {
 
   return { resolveLang, makeTranslator, availableLangs: Object.keys(tables) };
 }
+
+/**
+ * Fill `{name}` placeholders.
+ * @param {string} template
+ * @param {Record<string, string | number>} vars
+ */
+export const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));

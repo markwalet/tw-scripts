@@ -1,13 +1,22 @@
 # CLAUDE.md — working in tw-scripts
 
-TribalWars scripts. Two of them live here:
+TribalWars scripts. Three of them live here:
 
 - **timetool2** — attack-timing aid (NL), a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
   decision and the rationale.** Most of this file is the operational how-to for it.
-- **Noble Package Planner** (in design, `.net` classic worlds) — plans market transports
-  so academy villages can store noble resource packages. Spec:
-  **`DESIGN-package-planner.md`**. Same layering rules as below (adapter / pure core / ui).
+- **Noble Package Planner** (approved 2026-12-10 as of `503cce9`, `.net` classic worlds) —
+  plans market transports so academy villages can store noble resource packages. Spec:
+  **`DESIGN-package-planner.md`** (§0: approval and the split). Same layering rules as
+  below (adapter / pure core / ui). Its source tree also builds two more scripts: the
+  **Build Resource Planner** and the **Warehouse Balancer** (not submitted yet).
+- **Troop Overview** (spike, premium) — where your troops are: home / in your other
+  villages / supporting others / on the way / returning, support grouped by player, tribe or village
+  (village totals, search, unit filter), support received. Recall / send back per village,
+  group or all shown: one click = one POST of TW's own `command_back` form, never retried.
+  Farm space (Production overview) in one line. Reads the group selected in the game
+  (`game_data.group_id`), never another: TW remembers the group a page was asked for.
+  Runs on any page.
 
 ## What this tool is (and the hard line)
 
@@ -22,8 +31,9 @@ out of scope, permanently.
 
 ```bash
 npm install                       # once
-npm run build                     # bundle both scripts: dist/timetool2.js (renderer: modern)
-                                  #   + dist/package-planner.js
+npm run build                     # bundle every script: dist/timetool2.js (renderer: modern),
+                                  #   dist/package-planner.js, build-planner.js,
+                                  #   warehouse-balancer.js, troop-overview.js
 npm run build -- --renderer=native   # or minimal — swap timetool2's look (DESIGN.md §7);
                                      # the planner has no renderer (native look only)
 npm run watch                     # rebuild both on change
@@ -49,11 +59,22 @@ src/
     settings-store.js  createSettingsStore({name, version, defaults, migrate}) ->
                    per-world load/save/migrate/export/import (key `${world}${name}`)
     i18n.js        createI18n({tables, marketToLang}) -> translator + market->lang
+    parse-prod.js  Production overview -> per village resources, storage, merchants, pop
+                   (planner + Troop Overview's farm space); also exports RES
     html.js        parseHtml() -> light element tree + find/findAll/textOf/intOf. Pure (no
                    DOM), so page parsers unit-test in Node against saved pages
-  package-planner/ the Noble Package Planner (entry -> dist/package-planner.js)
-    bootstrap.js   entry: register, popup, preconditions; Calculate: overviews -> solve
-                   (after a paint) -> cards
+    overview.js    premium overview header keys, village count, paging, group menu
+    load-overview.js  page=-1 then paged, merged by village id (`first` = page 1 parsed)
+    urls.js        withSitter(): `&t=` on our own GETs/links when sitting
+    tw-adapter.js  twAdapter(w, {label, queue}): register/storage/market/fetchText/
+                   showDialog/toast. NOT pure: touches TW only through the `w` and queue
+                   each script's adapter/tw.js hands in (the cast stays there)
+  package-planner/ three scripts, one entry each (DESIGN-package-planner.md §0):
+    bootstrap.js   Noble Package Planner -> dist/package-planner.js (the approved one)
+    bootstrap-build.js / bootstrap-balance.js  -> dist/build-planner.js / warehouse-balancer.js
+    app.js         what they share: register, popup, preconditions, the three overviews;
+                   each entry passes its own plan (solve after a paint) and view. An entry
+                   imports only its own mode: bundle-audit.test.js checks each file
     adapter/tw.js  the planner's ONLY TW-globals/DOM/endpoint module (own `w` cast):
                    env, throttled fetchText, overview/config URLs, Dialog.show($(host))
     core/          PURE: parse-prod / parse-buildings / world-config parsers, overview.js
@@ -69,8 +90,36 @@ src/
                    build-solver (lowest covered time first, on solver.js's FlowNetwork)
                    Balance mode (§11): balance-model (overviews -> villages + production),
                    balance-solver (no warehouse full before the next run; one min-cost flow)
-    ui/popup.js    layout B; Dialog shown once, renders swap the host's children
-    ui/settings-panel.js  collapsed settings line + edit table; saves on every change
+    core/strings-<mode>.js  each script's own labels (i18n.js holds the shared ones)
+    ui/popup.js    layout B; Dialog shown once, renders swap the host's children; one plan
+                   button; the summary and card text come from ui/view-<mode>.js
+    ui/settings-panel.js  two-column form of the script's settings (settings.js formRows):
+                   what to plan | what stays home; header + input each, one column on
+                   mobile; a ⚙ Settings bar folds it (remembered; folded = one line);
+                   TW's own tooltips explain, placeholders show defaults;
+                   saves on every change. Buffer (2%) and production are not settings
+  troop-overview/  the Troop Overview (entry -> dist/troop-overview.js)
+    adapter/tw.js  own `w` cast + queue; troop overview URLs, info/village links
+    core/parse-units.js  units_table: units from header images, complete = 5 rows per
+                   village by position, away/support_detail = stacks (recall id, other
+                   village, owner, tribe, distance, units)
+    core/troops.js pop per unit, summary (own total = home + own villages + others + in
+                   transit: TW's "total" row counts own-to-own support twice), groupStacks
+                   (player/tribe/village/own) + search, villagesOf (totals per village)
+    core/parse-commands.js  commands overview type=return: [data-command-type] + units per
+                   row; "show all" stops at 1000 rows -> the 25-row pages after it. Only the
+                   returning filter is read: on the way = in transit - returning
+    core/recall.js the page's form -> fields (units_back[v][]=stack id); outcome: the
+                   game's redirect = done (NOT followed: it rebuilds the ~2 MB overview),
+                   else its error box / stacks still listed. Feedback via TW's own toasts
+    core/share.js  what is shown as TW BBCode ([player]/[ally]/[coord]/[unit]), plain
+                   lines (no table, no population: the player's choice): one group = a
+                   line per village; all shown = per group its units, then its villages.
+                   Copied by the popup's Share buttons (shared/dom.js copyText)
+    ui/popup.js    summary table + tabs + filters; only the list re-renders on input;
+                   links open in a new tab (the popup stays)
+  test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
+                   overview (away_detail, support_detail, complete) + commands (return)
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
                    pages (prod, buildings) + real public world configs (classic, coin)
                    + enc1's public building config (building-info.xml)

@@ -2,7 +2,7 @@
 // can store without new transports: what they hold plus what is already on the way
 // (capped by the warehouse, as the solver counts it). Pure.
 
-/** @typedef {import('./parse-prod.js').ProdVillage} ProdVillage */
+/** @typedef {import('../../shared/parse-prod.js').ProdVillage} ProdVillage */
 /** @typedef {import('./world-config.js').Cost} Cost */
 
 /**

@@ -2,7 +2,7 @@
 // package-planner/core/model.js — what the overviews and the world config read becomes the
 // solver's input (DESIGN-package-planner.md §5 "Model"). Pure.
 
-/** @typedef {import('./parse-prod.js').ProdVillage} ProdVillage */
+/** @typedef {import('../../shared/parse-prod.js').ProdVillage} ProdVillage */
 /** @typedef {import('./solver.js').Village} Village */
 /** @typedef {[number, number, number]} Res */
 

@@ -1,0 +1,81 @@
+<!-- support-detail.html: trimmed, anonymised slice of a real enc1 page (troop overview). Ids,
+     names, tribes are fake; coordinates shifted (distances unchanged). -->
+<form id="overview_form" action="/game.php?village=2006&amp;screen=overview_villages&amp;mode=units&amp;type=support_detail&amp;action=command_back&amp;support_type=other&amp;h=0000abcd" method="post">
+<table id="units_table" class="vis overview_table" style="width:100%; margin: 0 auto 4px auto;">
+
+        <thead>
+                    <tr>
+                <th>
+                    <input id="all" name="all" type="checkbox" class="selectAll" onclick="select_all_villages(this.checked)" />
+                    <label for="all">select all</label>
+                </th>
+                <th colspan="12">
+                    <input id="filter_villages1" class="ignore_toggler hide_empty" type="checkbox">
+                    <label for="filter_villages1">Hide empty entries</label>
+                </th>
+            </tr>
+                <tr>
+            <th>Village (217)</th>
+                            <th>distance</th>
+            
+                            <th style="text-align:center"  width=""><img src="/graphic/unit/unit_spear.webp" title="Spear fighter" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_sword.webp" title="Swordsman" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_axe.webp" title="Axeman" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_spy.webp" title="Scout" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_light.webp" title="Light cavalry" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_heavy.webp" title="Heavy cavalry" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_ram.webp" title="Ram" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_catapult.webp" title="Catapult" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_knight.webp" title="Paladin" alt="" class="" /></th><th style="text-align:center"  width=""><img src="/graphic/unit/unit_snob.webp" title="Nobleman" alt="" class="" /></th>                        <th>Action</th>
+        </tr>
+        </thead>
+
+                    	<tr class=" units_away">
+		<td valign="top">
+            <span class="quickedit-vn" data-id="2007" data-length="32">
+    <span class="quickedit-content">
+        <a href="/game.php?village=2007&amp;screen=overview">
+                        <span class="quickedit-label" data-text="Own village">
+                 Own village (640|220) K26            </span>
+                                </a>
+        <a class="rename-icon" href="#" title="Rename"></a>
+    </span>
+</span>
+		</td>
+		<td>in village</td>
+					<td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item'>7312</td><td class='unit-item hidden'>0</td><td class='unit-item'>3000</td><td class='unit-item hidden'>0</td><td class='unit-item'>300</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td>				<td><a href="/game.php?village=2007&amp;screen=place&amp;mode=units">Troops</a></td>
+	</tr>
+		<tr class=" units_away">
+		<td valign="top">
+            <span class="quickedit-vn" data-id="2011" data-length="32">
+    <span class="quickedit-content">
+        <a href="/game.php?village=2011&amp;screen=overview">
+                        <span class="quickedit-label" data-text="Own village">
+                 Own village (642|208) K26            </span>
+                                </a>
+        <a class="rename-icon" href="#" title="Rename"></a>
+    </span>
+</span>
+		</td>
+		<td>in village</td>
+					<td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item'>7312</td><td class='unit-item'>150</td><td class='unit-item'>3000</td><td class='unit-item hidden'>0</td><td class='unit-item'>300</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td>				<td><a href="/game.php?village=2011&amp;screen=place&amp;mode=units">Troops</a></td>
+	</tr>
+							<tr class="row_a">
+		<td valign="top" colspan="1" style="padding-left:20px;">
+			<span id="label_text_2009">
+				<input type="checkbox" name="units_back[2011][]" class="village_checkbox" value="5000007" />
+				<span class="village_anchor" data-player="1000000" data-id="2009"><a href="/game.php?village=2006&amp;screen=info_village&amp;id=2009" >Own village (644|215) K26</a></span>							</span>
+		</td>
+        <td>7</td>
+		<td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item'>150</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td><td class='unit-item hidden'>0</td>        <td></td>
+	</tr>
+							<script>
+    $(function(){
+        $('.quickedit-vn').QuickEdit( { url: TribalWars.buildURL('POST', 'main', { ajaxaction: 'change_name', village: '__ID__' } ) } );
+    });
+</script>            <tr>
+                <th>
+                    <input id="all1" name="all1" type="checkbox" class="selectAll" onclick="select_all_villages(this.checked)" />
+                    <label for="all1">select all</label>
+                </th>
+                <th colspan="12">
+                    <input id="filter_villages1" class="ignore_toggler hide_empty" type="checkbox">
+                    <label for="filter_villages1">Hide empty entries</label>
+                </th>
+            </tr>
+        
+    </table>
+<input name="submit_units_back" class="btn" type="submit" value="Send back" />
+</form>

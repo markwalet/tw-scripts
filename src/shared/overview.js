@@ -1,11 +1,11 @@
-// package-planner/core/overview.js — what every premium village overview has in common:
+// shared/overview.js — what every premium village overview has in common:
 // the column a header sorts by (`order=<key>` in the th link: language-independent),
 // the village count in the "Village (65)" header, the paging links and the village-group
 // menu. Pure.
 
-import { findAll, find, textOf, childElements, hasClass, is } from '../../shared/html.js';
+import { findAll, find, textOf, childElements, hasClass, is } from './html.js';
 
-/** @typedef {import('../../shared/html.js').El} El */
+/** @typedef {import('./html.js').El} El */
 
 /**
  * Map header sort keys to column indexes, e.g. { name: 1, storage_max: 4 }.

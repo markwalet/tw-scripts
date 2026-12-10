@@ -26,7 +26,7 @@ test('parseIncoming: a row without a cancel checkbox is keyed by its content, no
 
 test('parseIncoming: no incoming merchants (no #trades_table, real empty state) -> nothing, no warning', () => {
   const empty = '<table class="vis"><tbody><tr><td>Your incoming merchants: 0</td></tr></tbody></table>';
-  assert.deepEqual(parseIncoming(empty), { transports: [], pages: [], warnings: [] });
+  assert.deepEqual(parseIncoming(empty), { transports: [], pages: [], warnings: [], total: null });
 });
 
 test('loadIncoming: sums what is on the way per target village, one request', async () => {
@@ -79,4 +79,34 @@ test('loadIncoming: TW honours page=-1 (every row) and still links the pages -> 
   const pages = { [-1]: page(rowsAt[0], end), 0: page(rowsAt[0], rowsAt[2]), 1: page(rowsAt[2], end) };
   const r = await loadIncoming({ fetchPage: async (p) => pages[p] });
   assert.deepEqual([...r.byId], [[2005, [28000, 30000, 1000]], [2001, [5000, 4000, 2500]]]);
+});
+
+test('loadIncoming: the whole list on the "all" page (every page linked, rows = header count) -> no page read again', async () => {
+  // enc1 2026-12-10: 237 transports on page=-1, still 10 linked pages, each read again for nothing.
+  const rowsAt = [...fixture.matchAll(/<tr class="row_/g)].map((m) => m.index);
+  const end = fixture.indexOf('<tr>', rowsAt[2]);
+  const page = pagedFixture(navLink(0) + navLink(1));
+  const asked = [];
+  const r = await loadIncoming({ fetchPage: async (p) => (asked.push(p), page(rowsAt[0], end)) });
+  assert.deepEqual(asked, [-1]);
+  assert.deepEqual([...r.byId], [[2005, [28000, 30000, 1000]], [2001, [5000, 4000, 2500]]]);
+  // Fewer rows than the header counts ("all" capped), or no count: the pages are read.
+  const short = [];
+  await loadIncoming({ fetchPage: async (p) => (short.push(p), page(rowsAt[0], rowsAt[2])) });
+  assert.deepEqual(short, [-1, 0, 1]);
+  const noCount = [];
+  await loadIncoming({ fetchPage: async (p) => (noCount.push(p), page(rowsAt[0], end).replace('<th>3</th>', '<th></th>')) });
+  assert.deepEqual(noCount, [-1, 0, 1]);
+});
+
+test('parseIncoming: the other layout: the amount inside span.res.<resource>, two in one cell -> each read on its own', () => {
+  // Real enc1 row (2026-12-06), ids/names faked: reading the cell joined "3.000 1.000" into 30001000.
+  const html = `<table id="trades_table"><tr class="row_a"><td><input type="checkbox" name="cancel[]" value="3482432" /></td>
+    <td><img src="/graphic/overview/trader/incoming.webp" alt="" title="Incoming" /></td>
+    <td><a href="/game.php?village=1&amp;screen=info_player&amp;id=9">Player</a></td>
+    <td><a href="/game.php?village=1&amp;screen=info_village&amp;id=2001">Village 1 (500|500) K55</a></td>
+    <td><a href="/game.php?village=1&amp;screen=info_village&amp;id=2002">Village 2 (501|500) K55</a></td>
+    <td>today at 12:24</td><td><span class="timer">0:00:47</span></td><td>4</td>
+    <td><span class="res wood">3<span class="grey">.</span>000</span> <span class="res iron">1<span class="grey">.</span>000</span> </td></tr></table>`;
+  assert.deepEqual(parseIncoming(html).transports, [{ key: '#3482432', to: 2002, res: [3000, 0, 1000], seconds: 47 }]);
 });

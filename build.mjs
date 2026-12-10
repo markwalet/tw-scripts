@@ -1,6 +1,9 @@
-// Build: bundle src/ into two single, NON-minified, readable scripts (each one IIFE):
-//   dist/timetool2.js        (entry src/bootstrap.js)
-//   dist/package-planner.js  (entry src/package-planner/bootstrap.js)
+// Build: bundle src/ into single, NON-minified, readable scripts (each one IIFE):
+//   dist/timetool2.js           (entry src/bootstrap.js)
+//   dist/package-planner.js     (entry src/package-planner/bootstrap.js)
+//   dist/build-planner.js       (entry src/package-planner/bootstrap-build.js)
+//   dist/warehouse-balancer.js  (entry src/package-planner/bootstrap-balance.js)
+//   dist/troop-overview.js   (entry src/troop-overview/bootstrap.js)
 // Readable output is a hard requirement — TW reviewers read the hosted files.
 // JSDoc type comments are stripped automatically (esbuild re-prints the AST and drops
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
@@ -75,34 +78,93 @@ const timetool2 = {
   },
 };
 
-// The planner is bundled flat (format esm, no imports/exports left) inside our own
+// The planners are bundled flat (format esm, no imports/exports left) inside our own
 // `(() => { … })();` wrapper: same scoping as esbuild's iife, minus one indent level on
 // every line (≈ 4 KB). The wrapper keeps every name out of the page's global scope.
-/** @type {import('esbuild').BuildOptions} */
-export const plannerOptions = {
+// Three scripts from src/package-planner: each entry imports only its own plan, solver
+// and view, so each file holds only what it does.
+
+/** The part every planner banner ends with. */
+const plannerRules = [
+  `// One click = one action: each button sends ONE market request for one target (TW's`,
+  `// "Request resources"; one transport per click in the fallback), only when you click`,
+  `// it. One request at a time: buttons lock after a click until the game answered (at`,
+  `// least 200 ms); nothing is retried, repeated, stored, minted or trained automatically.`,
+];
+
+/**
+ * @param {string} entry @param {string} out @param {string[]} what  the banner's own lines
+ * @returns {import('esbuild').BuildOptions}
+ */
+const planner = (entry, out, what) => ({
   ...common,
   format: 'esm',
-  entryPoints: [resolve(__dirname, 'src/package-planner/bootstrap.js')],
-  outfile: resolve(__dirname, 'dist/package-planner.js'),
+  entryPoints: [resolve(__dirname, `src/package-planner/${entry}`)],
+  outfile: resolve(__dirname, `dist/${out}`),
   footer: { js: '})();' },
   banner: {
     js: [
-      `// Noble Package Planner — TribalWars (classic worlds) market-transport planner.`,
-      `// Plans transports between your own villages so academy villages can store as many`,
-      `// complete noble packages as possible. Build mode instead plans resources for the next`,
-      `// hour (setting) of building in each village the Account Manager develops. Balance`,
-      `// mode moves surplus out of villages whose warehouse fills up before your next run.`,
-      `// One click = one action: each button sends ONE market request for one target (TW's`,
-      `// "Request resources"; one transport per click in the fallback), only when you click`,
-      `// it. One request at a time: buttons lock after a click until the game answered (at`,
-      `// least 200 ms); nothing is retried, repeated, stored, minted`,
-      `// or trained automatically.`,
-      `// Network: read-only GETs of the premium overviews, the public world config and (only`,
-      `// with a noble target) one academy page; in build mode also the Account Manager's`,
-      `// construction list, the templates in use and the public building config. Plus the`,
-      `// market requests you click — all to`,
-      `// this TribalWars world, through one queue of <= 5 requests/s. No external calls.`,
+      ...what,
+      ...plannerRules,
       `// Built from source; do not edit dist/ by hand. Design: DESIGN-package-planner.md.`,
+      `(() => {`,
+      `"use strict";`,
+    ].join('\n'),
+  },
+});
+
+/** @type {import('esbuild').BuildOptions} */
+export const plannerOptions = planner('bootstrap.js', 'package-planner.js', [
+  `// Noble Package Planner — TribalWars (classic worlds) market-transport planner.`,
+  `// Plans transports between your own villages so academy villages can store as many`,
+  `// complete noble packages as possible.`,
+  `// Network: read-only GETs of the premium overviews, the public world config and (only`,
+  `// with a noble target) one academy page, plus the market requests you click — all to`,
+  `// this TribalWars world, through one queue of <= 5 requests/s. No external calls.`,
+]);
+
+/** @type {import('esbuild').BuildOptions} */
+export const buildPlannerOptions = planner('bootstrap-build.js', 'build-planner.js', [
+  `// Build Resource Planner — TribalWars market-transport planner.`,
+  `// Plans transports between your own villages so every village the Account Manager`,
+  `// develops can pay for its next hour (setting) of building.`,
+  `// Network: read-only GETs of the premium overviews, the public world config, the Account`,
+  `// Manager's construction list, the templates in use and the public building config, plus`,
+  `// the market requests you click — all to this TribalWars world, through one queue of`,
+  `// <= 5 requests/s. No external calls.`,
+]);
+
+/** @type {import('esbuild').BuildOptions} */
+export const balancerOptions = planner('bootstrap-balance.js', 'warehouse-balancer.js', [
+  `// Warehouse Balancer — TribalWars market-transport planner.`,
+  `// Moves surplus out of villages whose warehouse fills up before your next run.`,
+  `// Network: read-only GETs of the premium overviews and the public world config, plus the`,
+  `// market requests you click — all to this TribalWars world, through one queue of`,
+  `// <= 5 requests/s. No external calls.`,
+]);
+
+// Bundled flat inside our own wrapper, like the planner.
+/** @type {import('esbuild').BuildOptions} */
+export const troopsOptions = {
+  ...common,
+  format: 'esm',
+  entryPoints: [resolve(__dirname, 'src/troop-overview/bootstrap.js')],
+  outfile: resolve(__dirname, 'dist/troop-overview.js'),
+  footer: { js: '})();' },
+  banner: {
+    js: [
+      `// Troop Overview — TribalWars. Shows where your troops are: at home, supporting`,
+      `// (which villages, which players and tribes), on the way, returning, and the support in`,
+      `// your villages; grouped, searchable and filterable by unit.`,
+      `// Network: GETs of the premium overviews for the group selected in the game: troops`,
+      `// (combined, support sent, support received), commands (returning) and production`,
+      `// (farm space), to this TribalWars world.`,
+      `// Recall / send back: One click = one request, only when you click it: the game's own`,
+      `// form on the troop overview ("Withdraw"/"Send back"),`,
+      `// with the stacks that button covers, as ticking them there would. Never retried,`,
+      `// repeated or scheduled; buttons lock until the game answered (at least 200 ms); "all`,
+      `// shown" needs a second click. All through one queue of <= 5 requests/s. No external calls.`,
+      `// Built from source; do not edit dist/ by hand.`,
       `(() => {`,
       `"use strict";`,
     ].join('\n'),
@@ -112,6 +174,9 @@ export const plannerOptions = {
 const builds = [
   { name: `dist/timetool2.js (renderer: ${rendererArg})`, options: timetool2 },
   { name: 'dist/package-planner.js', options: plannerOptions },
+  { name: 'dist/build-planner.js', options: buildPlannerOptions },
+  { name: 'dist/warehouse-balancer.js', options: balancerOptions },
+  { name: 'dist/troop-overview.js', options: troopsOptions },
 ];
 
 // Imported (the bundle audit test) -> only export the options; run as a script -> build.

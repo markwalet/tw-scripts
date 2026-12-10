@@ -66,14 +66,28 @@ export const DEFAULTS = Object.freeze({
   countProduction: false,
   /** Noble target: stop at this many packages. */
   maxPackages: Infinity,
-  /** Prune: each source only ships to its K nearest academies… */
+  /** A target's transports are left out when together no more than its own production in
+   *  this many seconds (rounding noise, see withoutNoise). 0 = keep every transport. */
+  noiseSeconds: 60,
+  /** Prune: every pair within the travel cap is kept while there are at most this many;
+   *  beyond, each source ships to its K nearest academies, K as wide as this allows… */
+  pairBudget: 25000,
+  /** …and never below this. A fixed K = 20 cut a dense real account (211 academies among
+   *  236 villages, wood spread thin) from 85 packages to 26. */
   nearestAcademies: 20,
-  /** …unless sources × academies is at most this: then every pair is kept. On an account
-   *  where nearly every village has an academy, K = 20 lost 14 of 72 packages. */
-  allPairsUpTo: 10000,
+  /** Combined-loads refill (see optimise) only when sources × academies is at most this. */
+  refillPairsUpTo: 10000,
   /** Greedy keeps a package costing up to this much more than the next-best estimate
    *  (saves re-evaluating stale estimates; 0 = strict cheapest-first). */
   greedyTolerance: 0.3,
+  /** …but only within this many Dijkstra steps per network (~1 s); after that every package
+   *  that fits is kept. Picking cheapest-first sets the order, not the count: on a real
+   *  247-village account (2026-12-10, 119 packages within 0:30) the greedy spent 95% of its
+   *  6.6 s routing packages it then undid as not the cheapest; with this, 2.8 s and the same
+   *  119 packages. Accounts that stay under it plan exactly as before. Not free: too small a
+   *  budget wastes resources on costly packages (the 236-village account at 0:30 needs ~4 M:
+   *  2 M still 85 packages, 1 M 80); 4 M kept the count on every real case measured. */
+  fillWork: 4e6,
   /** Local search: at most this many passes and this many tentative packages, and only
    *  on worlds with up to this many academies. */
   improveRounds: 3,
@@ -142,7 +156,37 @@ export function solve(world, options = {}) {
     if (!better(p, best)) break;
     best = p;
   }
-  return best;
+  return withoutNoise(best, world, o);
+}
+
+/**
+ * Leave out a target's transports when all of them together are no more than what it
+ * makes itself in `noiseSeconds` (default a minute): a card of "1 wood, 1 clay" for a
+ * package that is a unit short. Topping up to exactly a whole package, then the game
+ * flooring stock and countdowns, made such a card come back on every plan (live, enc1
+ * 2026-12-06). The package still counts: the target's own production completes it.
+ * @param {ReturnType<typeof solveOnce>['plan']} plan @param {{ villages: Village[] }} world @param {typeof DEFAULTS} o
+ */
+function withoutNoise(plan, world, o) {
+  const byId = new Map(world.villages.map((v) => [v.id, v]));
+  /** @type {Map<number, Res>} */
+  const load = new Map();
+  for (const t of plan.transports) load.set(t.to, /** @type {Res} */ ((load.get(t.to) ?? [0, 0, 0]).map((n, k) => n + t.res[k])));
+  const noise = new Set([...load].filter(([id, l]) => {
+    const prod = byId.get(id)?.production;
+    return !!prod && l.every((n, k) => n <= (prod[k] * o.noiseSeconds) / 3600);
+  }).map(([id]) => id));
+  if (!noise.size) return plan;
+  const transports = plan.transports.filter((t) => !noise.has(t.to));
+  const dropped = plan.transports.filter((t) => noise.has(t.to)).reduce((sum, t) => sum + t.merchants, 0);
+  return {
+    ...plan,
+    transports,
+    merchants: transports.reduce((sum, t) => sum + t.merchants, 0),
+    longestSeconds: transports.reduce((m, t) => Math.max(m, t.seconds), 0),
+    resourceHours: transports.reduce((sum, t) => sum + ((t.res[0] + t.res[1] + t.res[2]) * t.seconds) / 3600, 0),
+    merchantsLeft: plan.merchantsLeft + dropped,
+  };
 }
 
 /** One solve under the options' travel cap. `work` = Dijkstra steps it took. */
@@ -164,28 +208,51 @@ function solveOnce(/** @type {ReturnType<typeof candidates>} */ pairs, /** @type
 }
 
 /**
- * Candidate pairs under the user's max travel time: per source its K nearest academies
- * (all on small worlds), nearest first. Travel time grows with distance, so the K nearest
- * within a tighter cap are a prefix of each list.
+ * Candidate pairs under the user's max travel time: per source its K nearest academies,
+ * nearest first. K is as wide as `pairBudget` allows (every pair when they fit), at least
+ * `nearestAcademies`. Travel time grows with distance, so the K nearest within a tighter
+ * cap are a prefix of each list.
  */
 function candidates(/** @type {{ villages: Village[] }} */ world, /** @type {typeof DEFAULTS} */ o) {
   const villages = world.villages;
   const academies = villages.filter((v) => v.academy);
-  const senders = villages.filter((v) => v.sender !== false && v.merchants - o.keepMerchants > 0);
-  const K = senders.length * academies.length <= o.allPairsUpTo ? Infinity : o.nearestAcademies;
-  const near = senders.map((v, s) => {
-    /** @type {{ s: number, a: number, d: number, seconds: number }[]} */
+  const group = villages.filter((v) => v.sender !== false);
+  const senders = group.filter((v) => v.merchants - o.keepMerchants > 0);
+  // From the sender GROUP, not from who has merchants left: the trips considered (and so
+  // `reach`) stay the same on a rerun after a big send.
+  const nearOf = (/** @type {Village} */ v) => {
+    /** @type {{ a: number, d: number, seconds: number }[]} */
     const list = [];
     for (let a = 0; a < academies.length; a++) {
       if (academies[a] === v) continue;
       const d = Math.hypot(v.x - academies[a].x, v.y - academies[a].y);
       const seconds = Math.round((d * 360) / o.worldSpeed);
-      if (seconds <= o.maxTravelSeconds) list.push({ s, a, d, seconds });
+      if (seconds <= o.maxTravelSeconds) list.push({ a, d, seconds });
     }
     list.sort((p, q) => p.d - q.d);
-    return list.slice(0, K);
-  });
-  return { villages, academies, senders, near };
+    return list;
+  };
+  const within = group.map(nearOf);
+  const lengths = within.map((l) => l.length);
+  const pairsAt = (/** @type {number} */ k) => lengths.reduce((sum, n) => sum + Math.min(n, k), 0);
+  let K = Infinity;
+  if (pairsAt(Infinity) > o.pairBudget) {
+    // The widest K within the budget (pairsAt grows with K).
+    let lo = o.nearestAcademies;
+    let hi = Math.max(lo, ...lengths);
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (pairsAt(mid) <= o.pairBudget) lo = mid;
+      else hi = mid - 1;
+    }
+    K = lo;
+  }
+  const lists = new Map(group.map((v, i) => [v, within[i].slice(0, K)]));
+  const near = senders.map((v, s) => /** @type {any[]} */ (lists.get(v)).map((e) => ({ s, ...e })));
+  /** Per academy: the longest trip any sender-group village could make there (merchants or not). */
+  const reach = new Array(academies.length).fill(0);
+  for (const list of lists.values()) for (const e of list) reach[e.a] = Math.max(reach[e.a], e.seconds);
+  return { villages, academies, senders, near, reach };
 }
 
 /** Everything about the input that doesn't depend on the plan, under the options' travel cap. */
@@ -206,6 +273,12 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
       longest[e.a] = Math.max(longest[e.a], e.seconds);
     }
   }
+  // Production counts until what is already on the way arrives, but never past the longest
+  // trip this planner could send there itself (`reach`, from the map alone): a previous
+  // plan's own transports never take longer (the rerun case below), while a slow one (live,
+  // enc1 2026-12-06: clay arriving in ~2 h) must not credit hours of production, which
+  // planned 1-clay top-ups for packages that only exist hours later, on every run.
+  const until = academies.map((a, i) => Math.min(a.inflightSeconds ?? 0, pairs.reach[i], o.maxTravelSeconds));
 
   // Per academy: what it holds (in-flight counts, capped by the warehouse) and the most
   // packages its warehouse allows. Imports must fit under storage − buffer − production
@@ -217,7 +290,7 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
     /** Packages that fit when transports arrive up to `seconds` from now (and what is on the way by its own arrival). */
     const fit = (/** @type {number} */ seconds) => Math.min(...[0, 1, 2].map((k) => {
       const prod = a.production ? a.production[k] : 0;
-      const limit = Math.floor(a.storage * (1 - o.bufferPct / 100) - (prod * Math.max(seconds, a.inflightSeconds ?? 0)) / 3600);
+      const limit = Math.floor(a.storage * (1 - o.bufferPct / 100) - (prod * Math.max(seconds, until[i])) / 3600);
       return Math.floor(Math.max(limit, own[k]) / c[k]);
     }));
     return { own, inflightHeld: own.map((x, k) => Math.max(0, x - a.res[k])), max: fit(longest[i]), fit };
@@ -227,12 +300,12 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
     o.maxPackages,
     info.reduce((sum, x) => sum + x.max, 0),
     ...[0, 1, 2].map((k) => Math.floor((villages.reduce((sum, v) => sum + v.res[k] + (v.inflight ? v.inflight[k] : 0), 0)
-      + (o.countProduction ? academies.reduce((sum, a, i) => sum + ((a.production ? a.production[k] : 0) * Math.max(longest[i], a.inflightSeconds ?? 0)) / 3600, 0) : 0)) / c[k])),
+      + (o.countProduction ? academies.reduce((sum, a, i) => sum + ((a.production ? a.production[k] : 0) * longest[i]) / 3600, 0) : 0)) / c[k])),
   );
   const merchants = senders.reduce((sum, v) => sum + v.merchants - o.keepMerchants, 0);
 
   return {
-    o, academies, senders, aIndex, edges, info, bound, merchants,
+    o, academies, senders, aIndex, edges, info, bound, merchants, until,
     /** Units of resource k academy ai still needs for n packages, `credit` of its own
      *  production counted. */
     deficit: (/** @type {number} */ ai, /** @type {number} */ n, /** @type {number} */ k, credit = 0) =>
@@ -252,7 +325,7 @@ function buildModel(/** @type {ReturnType<typeof candidates>} */ pairs, /** @typ
  * @param {number} penalty
  */
 function optimise(model, penalty) {
-  const { o, academies, senders, aIndex, edges, info, exportable } = model;
+  const { o, academies, senders, aIndex, edges, info, exportable, until } = model;
   const U = o.merchantCapacity;
   const c = o.cost;
   /** Own production counted per academy and resource (#18), and the merchant loads pinned
@@ -260,8 +333,8 @@ function optimise(model, penalty) {
   // What it makes until what is already on the way arrives counts from the start: that
   // arrival is fixed, no plan can drop it (live, enc1 2026-11-28: without it, planning
   // again right after sending everything found one more load per academy to send).
-  const credit = academies.map((a) => [0, 1, 2].map((k) =>
-    (o.countProduction && a.production ? Math.floor((a.production[k] * (a.inflightSeconds ?? 0)) / 3600) : 0)));
+  const credit = academies.map((a, ai) => [0, 1, 2].map((k) =>
+    (o.countProduction && a.production ? Math.floor((a.production[k] * until[ai]) / 3600) : 0)));
   /** @type {{ e: number, k: number }[]} */
   const pins = [];
   const pinOut = new Int32Array(3 * senders.length);
@@ -305,7 +378,39 @@ function optimise(model, penalty) {
       const ex = exportArcs.get(a);
       if (ex) net.setCap(ex.arcs[k], exportable(academies[a], n[a], k) - pinOut[3 * ex.s + k]);
     }
-    return net.resolve();
+    const ok = net.resolve();
+    if (!ok) noteFail();
+    return ok;
+  };
+
+  // Trial first. Near the end of a plan most attempts turn out impossible (a real 247-village
+  // account, 2026-12-10: 71% of 4.7 s), usually on the same resource (wood, spread thin).
+  // Once one has failed, each next package first routes only the resource the last one
+  // failed on, then undoes it: impossible alone means impossible with the other two (they
+  // only add demand), so the full routing is skipped. Possible: the full step runs exactly
+  // as before, so the plan does not change (4.8 s -> 2.6 s, same packages).
+  let lastFailed = 0;
+  let failing = false;
+  /** Remember the resource the last impossible routing stopped on (the demand left unmet). */
+  const noteFail = () => {
+    failing = true;
+    const u = net.pending[net.pending.length - 1];
+    if (u >= 1 + 4 * senders.length) lastFailed = (u - 1 - 4 * senders.length) % 3;
+    else if (u >= 1 + senders.length) lastFailed = (u - 1 - senders.length) % 3;
+  };
+  /** The trial: can academy a's next package get its `lastFailed` resource alone? @param {number} a */
+  const possible = (a) => {
+    const k = lastFailed;
+    const units = deficit(a, n[a] + 1, k) - deficit(a, n[a], k);
+    if (!units) return true;
+    const cp = net.checkpoint();
+    net.addDemand(D(a, k), units);
+    const ex = exportArcs.get(a);
+    if (ex) net.setCap(ex.arcs[k], exportable(academies[a], n[a] + 1, k) - pinOut[3 * ex.s + k]);
+    const ok = net.resolve();
+    if (!ok) noteFail();
+    net.rollback(cp);
+    return ok;
   };
 
   /** Lower bound on academy a's next package: every missing load at its cheapest path. */
@@ -333,19 +438,22 @@ function optimise(model, penalty) {
         else second = Math.min(second, key[a]);
       }
       if (best < 0) return;
+      // Past the work budget: no longer cheapest-first, any package that fits is kept.
+      const tol = () => (net.work > o.fillWork ? Infinity : o.greedyTolerance);
       if (seen[best] < epoch) {
         seen[best] = epoch;
         const lb = lowerBound(best);
         if (lb === Infinity) { alive[best] = false; continue; }
         if (lb > key[best]) key[best] = lb;
-        if (lb > second * (1 + o.greedyTolerance)) continue;
+        if (lb > second * (1 + tol())) continue;
       }
+      if (failing && !possible(best)) { attempts++; alive[best] = false; continue; }
       const cp = net.checkpoint();
       const before = net.totalCost;
       const ok = step(best, +1);
       attempts++;
       const cost = net.totalCost - before;
-      if (ok && cost <= second * (1 + o.greedyTolerance)) {
+      if (ok && cost <= second * (1 + tol())) {
         net.commit();
         epoch++;
         key[best] = cost;
@@ -449,7 +557,7 @@ function optimise(model, penalty) {
     academies.forEach((v, a) => {
       const i = v.production && n[a] ? farthest(a) : -1;
       // No delivery later than what is on the way: its arrival is credited already.
-      if (i < 0 || edges[i].seconds <= (v.inflightSeconds ?? 0)) return;
+      if (i < 0 || edges[i].seconds <= until[a]) return;
       const prod = /** @type {Res} */ (v.production);
       const e = edges[i];
       const got = prod.map((p) => Math.floor((p * e.seconds) / 3600));
@@ -531,7 +639,7 @@ function optimise(model, penalty) {
   const avail = senders.map((v) => v.merchants - o.keepMerchants);
   let read = readBack();
   let next = read;
-  budget = senders.length * academies.length <= o.allPairsUpTo ? Infinity : 0;
+  budget = senders.length * academies.length <= o.refillPairsUpTo ? Infinity : 0;
   while (budget && attempt(() => {
     senders.forEach((_, s) => net.setCap(merchantArcs[s], avail[s] + net.flow(merchantArcs[s]) - read.used[s]));
     net.resolve();

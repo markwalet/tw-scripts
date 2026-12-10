@@ -1,4 +1,4 @@
-// package-planner/core/load-overview.js — read a whole village overview. Asks for
+// shared/load-overview.js — read a whole village overview. Asks for
 // page=-1 ("all") first; when that holds fewer villages than expected (TW caps the "all"
 // view, ~1000 villages), fetches every page the nav links to and merges by village id.
 // Pure: the caller supplies fetchPage (which goes through the throttled queue).
@@ -42,6 +42,7 @@ export async function loadOverview({ fetchPage, parse, expected = null, label = 
 
   return {
     byId,
+    first,      // the first page as parsed: what a parser reads besides the entries
     groups: first.groups,
     warnings,
   };

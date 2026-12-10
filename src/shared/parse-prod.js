@@ -1,4 +1,4 @@
-// package-planner/core/parse-prod.js — Production overview (overview_villages&mode=prod)
+// shared/parse-prod.js — Production overview (overview_villages&mode=prod)
 // -> per village: id, coords, resources, warehouse capacity, merchants. Pure.
 //
 // Verified on a real enc1 page: one <tr> per village in table#production_table; the id
@@ -10,9 +10,11 @@
 // §10); null when the column is missing, never a reason to skip the row.
 // Never reads translated header text.
 
-import { parseHtml, find, findAll, textOf, childElements, hasClass, intOf, is } from '../../shared/html.js';
+import { parseHtml, find, findAll, textOf, childElements, hasClass, intOf, is } from './html.js';
 import { groupMenu, headerColumns, headerVillageCount, pageNumbers } from './overview.js';
-import { RES } from './world-config.js';
+
+/** The three resources, in TW's order (wood, clay, iron). */
+export const RES = /** @type {const} */ (['wood', 'stone', 'iron']);
 
 /** @typedef {import('../../shared/html.js').El} El */
 
