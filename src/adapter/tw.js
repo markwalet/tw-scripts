@@ -31,11 +31,6 @@ export const world = () => String(w.game_data?.world ?? 'unknown');
 /** Base link for background fetches, e.g. info_village pages. */
 export const linkBasePure = () => base.linkBase();
 
-/** Play one of TW's named sounds (e.g. 'chat'). */
-export function playSound(name) {
-  w.TribalWars?.playSound?.(name);
-}
-
 /* ---- the clock (see also adapter/clock.js) --------------------------------------- */
 
 /**
@@ -54,19 +49,6 @@ export const serverNow = () => Number(w.Timing?.getCurrentServerTime?.() ?? Date
 export function serverOffsetMs() {
   const s = Number(w.server_utc_diff);
   return Number.isFinite(s) ? s * 1000 : 0;
-}
-
-/* ---- the global_tick event (namespaced — DESIGN.md §11) -------------------------- */
-
-const TICK_NS = 'global_tick.timetool2';
-
-/** Subscribe to TW's per-second tick. We only ever bind/unbind our own namespace. */
-export function onTick(handler) {
-  w.$(w.TribalWars).on(TICK_NS, handler);
-}
-/** Remove ONLY our tick handler — never off() the bare event (would rip out off-pack). */
-export function offTick() {
-  w.$(w.TribalWars).off(TICK_NS);
 }
 
 /* ---- native settings dialog (DESIGN.md §8) --------------------------------------- */
@@ -95,8 +77,6 @@ export const els = {
   commandForm: () => document.getElementById('command-data-form'),
   /** The submit button ("Aanvallen"). We only LISTEN to it — never click it. */
   confirmSubmit: () => document.getElementById('troop_confirm_submit'),
-  /** Server time <p> (fallback display parsing only; prefer serverNow()). */
-  serverTime: () => document.getElementById('serverTime'),
   /** Every commands table inside fetched info_village HTML (own commands, incomings, …). */
   commandsContainers: (root = document) => Array.from(root.querySelectorAll('.commands-container')),
   /** Command rows inside a commands-container. */

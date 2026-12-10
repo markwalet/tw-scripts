@@ -6,11 +6,17 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
-    "allowJs": true,
-    "paths": {
-      "@renderer": ["./src/ui/renderers/modern.js"]
-    }
+    "allowJs": true
   },
-  "include": ["src/**/*.js", "test/**/*.js"],
-  "exclude": ["node_modules", "dist", "game.js", "off-pack.js", "timetool.js"]
+  "include": [
+    "src/**/*.js",
+    "test/**/*.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "game.js",
+    "off-pack.js",
+    "timetool.js"
+  ]
 }

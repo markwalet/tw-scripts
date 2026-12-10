@@ -1,23 +1,13 @@
 // Review audit of the SHIPPED timetool2 — Send Timer, dist/send-timer.js (as test/package-planner/bundle-audit.test.js does for
-// the planners): bundles it in memory with the real build options, for every look, and checks
+// the planners): bundles it in memory with the real build options, and checks
 // the text reviewers will read — no host outside TribalWars, its one request through the
 // 200 ms queue, the hard line (it never clicks, submits or sends), the banner, not minified.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { timetool2Options } from '../build.mjs';
 
-const renderers = ['native', 'modern', 'minimal'];
-const bundles = Object.fromEntries(
-  await Promise.all(
-    renderers.map(async (r) => {
-      const alias = { '@renderer': resolve(import.meta.dirname, `../src/ui/renderers/${r}.js`) };
-      const out = await esbuild.build({ ...timetool2Options, alias, write: false });
-      return [r, out.outputFiles[0].text];
-    }),
-  ),
-);
+const bundles = { native: (await esbuild.build({ ...timetool2Options, write: false })).outputFiles[0].text };
 
 for (const [look, bundle] of Object.entries(bundles)) {
   const count = (re) => (bundle.match(re) || []).length;

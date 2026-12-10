@@ -1,7 +1,6 @@
 // ui/renderers/_base.js — shared implementation of the Renderer contract, parameterized
-// by a theme (name + CSS). modern/native/minimal each build a Renderer from this with
-// their own styling. A renderer that needs a genuinely different LAYOUT can ignore this
-// base and implement the contract directly — the swap point (renderer.js) doesn't care.
+// by a theme (name + CSS). native.js builds the shipped Renderer from it (the modern and
+// minimal looks were removed 2026-12-10; they are in git history before that).
 
 import { h, injectStyle } from '../../shared/dom.js';
 

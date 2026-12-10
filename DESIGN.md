@@ -77,11 +77,10 @@ src/
     settings-store.js   # per-world load/save/migrate/export/import plumbing
     i18n.js             # translator + market->lang lookup
   ui/
-    renderer.js         # one-line re-export of the active renderer (§7)
+    renderer.js         # one-line re-export of the look (§7)
     renderers/
-      modern.js         # candidate look A
-      native.js         # candidate look B
-      minimal.js        # candidate look C
+      _base.js          # layout + inputs, themed by:
+      native.js         # the shipped look (TW parchment)
     snipe-bar.js        # bar CONTROLLER (logic) -> talks to renderer
     incomings.js        # commands-table controller (§5)
     settings-panel.js   # gear -> native Dialog popup (§8)
@@ -203,11 +202,10 @@ Decisions:
 
 ## 7. Visual renderer (swappable, build-time)
 
-- The look is **not** user-configurable (for now). The renderer is a **dev/build-time
-  swap** so we can evaluate candidate looks in-game: change one line in
-  `ui/renderer.js` (or an esbuild `--alias`), recompile, compare.
-- Three candidates to evaluate: **modern distinct card**, **native polished**
-  (TW parchment/wood), **refined minimal**.
+- The look is **not** user-configurable. It was a build-time swap between three candidates
+  (modern card, native parchment, refined minimal) until the player picked **native**
+  (2026-12-10); the other two and the `--renderer` switch were then removed (git history
+  before that date has them). `ui/renderer.js` re-exports native.
 - **Contract** — all timing logic stays in controllers/clock; the renderer only
   paints and reports input via callbacks. This is what guarantees the looks are
   interchangeable:
@@ -230,7 +228,7 @@ Decisions:
   renderer only styles the one appended cell.
 - Scoped CSS: every class `.tt2-…`. The bar is the hero — taller, high-contrast, ms
   tick marks, a target marker, smooth orange→green, numeric ms readout.
-- **Shipped: `native`** (the player's choice) — the build default. Bar states: waiting
+- **Shipped: `native`** (the player's choice). Bar states: waiting
   (orange), ready (green, the last second), late (red: the send moment passed), idle
   (grey: no arrival set; green would read as "click now").
 
@@ -347,9 +345,9 @@ Verified byte-compatible against `off-pack.js`:
 - **Coexistence = side-by-side (as the original behaves), with hygiene.** off-pack also
   consumes `arrivalTimestamp` and adds its own "Massa Planning Aankomst" row; both UIs
   simply show. The only real overlap is the tab title via `global_tick` (last action
-  wins — cosmetic). timetool2 **namespaces its event (`global_tick.timetool2`)** and
-  only `.off()`s its own, so it never rips out off-pack's handlers and never stacks
-  duplicates (the one thing the original was sloppy about).
+  wins — cosmetic). timetool2 binds **no** `global_tick` (rAF + its own interval), so it
+  never rips out off-pack's handlers and never stacks duplicates (the one thing the
+  original was sloppy about).
 
 Three time-entry paths, in priority order — only the last has the "too many clicks"
 pain, which lowers the stakes on manual entry:
@@ -374,7 +372,6 @@ pain, which lowers the stakes on manual entry:
 - Post-v1: reaction-latency spike (§10).
 - Fill/proofread additional language tables (`de`, …) as contributors provide them.
 - The copied "Arrives in" column does not tick (TW's timers are left alone, §5).
-- Removing the unused `modern`/`minimal` renderers.
 
 ## Review audit
 
@@ -418,22 +415,21 @@ Still unverified:
 
 ## Script Library / forum submission
 
-The file to submit: `dist/send-timer.js` (`npm run build`, renderer native). Description
-(BBCode):
+**Submitted 2026-12-10** (category Attack helpers; no requirements; no user data),
+awaiting review. The file: `dist/send-timer.js` (`npm run build`). Description
+(BBCode; plain • lines, the form's toolbar has no list):
 
 ```
 [b]Send Timer[/b] — attack-timing aid
 Helps you click [i]Send attack[/i] at the right moment, so your attack lands at the arrival time you choose, to the millisecond. Run it from the quickbar once the attack confirmation is open (Rally point or map › target and troops › Attack).
 
 [b]What it shows[/b]
-[list]
-[*]A bar that fills every second up to your target millisecond: orange while waiting, green in the last second before you click, red once it is too late.
-[*]The arrival you aim for (date, time, ms) and a countdown to the moment to send. Type it, paste a time (for example "today at 13:12:53:410"), or click one of your commands.
-[*]Under the form: your commands to the target (from its village page) with a [i]Send in[/i] column. Click one to aim at its exact arrival, milliseconds included.
-[*][i]Remember[/i]: keeps the arrival for your next confirmation screen (several attacks to the same moment).
-[*]Optional, off until you switch them on: beeps 3-2-1 before the moment to send, and the countdown in the tab title.
-[*]All times are the server's time, whatever your computer's time zone. English and Dutch.
-[/list]
+• A bar that fills every second up to your target millisecond: orange while waiting, green in the last second before you click, red once it is too late.
+• The arrival you aim for (date, time, ms) and a countdown to the moment to send. Type it, paste a time (for example "today at 13:12:53:410"), or click one of your commands.
+• Under the form: your commands to the target (from its village page) with a [i]Send in[/i] column. Click one to aim at its exact arrival, milliseconds included.
+• [i]Remember[/i]: keeps the arrival for your next confirmation screen (several attacks to the same moment).
+• Optional, off until you switch them on: beeps 3-2-1 before the moment to send, and the countdown in the tab title.
+• All times are the server's time, whatever your computer's time zone. English and Dutch.
 
 [b]Rules[/b]: a timing aid only. It never clicks, submits or sends anything: every attack is your own click on the game's button. When it starts it reads one page (the target's village page, for your commands to it) from TribalWars, through a queue of at most 5 requests per second. No external calls. Settings (colours, beeps, tab title, language, remember) are saved per world in your browser. Source: readable, not minified.
 

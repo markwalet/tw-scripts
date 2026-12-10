@@ -7,10 +7,6 @@
 // Readable output is a hard requirement — TW reviewers read the hosted files.
 // JSDoc type comments are stripped automatically (esbuild re-prints the AST and drops
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
-//
-// timetool2's renderer is a BUILD-TIME swap (DESIGN.md §7). Choose with:
-//   node build.mjs --renderer=native|modern|minimal   (default: native, the one shipped)
-// This aliases the `@renderer` import to the chosen file. The planner has no renderer.
 
 import * as esbuild from 'esbuild';
 import { readFile } from 'node:fs/promises';
@@ -20,13 +16,6 @@ import { dirname, resolve } from 'node:path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const watch = args.includes('--watch');
-const rendererArg = (args.find((a) => a.startsWith('--renderer=')) || '').split('=')[1] || 'native';
-
-const VALID_RENDERERS = ['modern', 'native', 'minimal'];
-if (!VALID_RENDERERS.includes(rendererArg)) {
-  console.error(`Unknown renderer "${rendererArg}". Valid: ${VALID_RENDERERS.join(', ')}`);
-  process.exit(1);
-}
 
 // JSDoc casts (`/** @type {X} */ (expr)`) and tag-only JSDoc (`/** @param … */`) are for
 // checkJs; esbuild keeps some of them, and in the shipped file they only name types that
@@ -82,11 +71,6 @@ export const timetool2Options = {
       `(() => {`,
       `"use strict";`,
     ].join('\n'),
-  },
-  // `@renderer` resolves to the chosen look. Everything else imports from `@renderer`,
-  // never from a specific renderers/*.js file, so the swap is a single point.
-  alias: {
-    '@renderer': resolve(__dirname, `src/ui/renderers/${rendererArg}.js`),
   },
 };
 
@@ -184,7 +168,7 @@ export const troopsOptions = {
 };
 
 const builds = [
-  { name: `dist/send-timer.js (renderer: ${rendererArg})`, options: timetool2Options },
+  { name: 'dist/send-timer.js', options: timetool2Options },
   { name: 'dist/package-planner.js', options: plannerOptions },
   { name: 'dist/build-planner.js', options: buildPlannerOptions },
   { name: 'dist/warehouse-balancer.js', options: balancerOptions },
@@ -201,7 +185,7 @@ if (!isMain) {
     const ctx = await esbuild.context(options);
     await ctx.watch();
   }
-  console.log(`watching… (renderer: ${rendererArg})`);
+  console.log('watching…');
 } else {
   await Promise.all(builds.map(({ options }) => esbuild.build(options)));
   for (const { name } of builds) console.log(`built ${name}`);

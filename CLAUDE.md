@@ -31,11 +31,9 @@ out of scope, permanently.
 
 ```bash
 npm install                       # once
-npm run build                     # bundle every script: dist/send-timer.js (timetool2, renderer: native),
+npm run build                     # bundle every script: dist/send-timer.js (timetool2),
                                   #   dist/package-planner.js, build-planner.js,
                                   #   warehouse-balancer.js, troop-overview.js
-npm run build -- --renderer=modern   # or minimal — swap timetool2's look (DESIGN.md §7);
-                                     # the planner has no renderer (native look only)
 npm run watch                     # rebuild both on change
 npm test                          # unit tests for core/ + shared/ (node --test)
 ```
@@ -137,8 +135,8 @@ src/
     settings.js    timetool2's settings schema (v2) on shared/settings-store.js; keptArrival
     i18n.js        timetool2's UI-label tables on shared/i18n.js; DATA reads are language-agnostic
   ui/
-    renderer.js    re-exports the active renderer from `@renderer` (build-time alias)
-    renderers/     native.js (default, shipped) | modern.js | minimal.js  + _base.js (shared impl)
+    renderer.js    re-exports the one look (renderers/native.js)
+    renderers/     native.js (TW's parchment look) + _base.js (layout + inputs)
     snipe-bar.js   the bar CONTROLLER: state + rAF loop + resync + passive submit listener
     incomings.js   every commands table after the form + own "Send in" countdown + click-to-fill
     settings-panel.js  gear -> native TW Dialog popup
@@ -167,7 +165,8 @@ src/
 - **Repaint:** `requestAnimationFrame`, re-reading the clock every frame (sample, don't
   accumulate). On `visibilitychange`/`focus`, force an immediate repaint (`onResync`) —
   this is the fix for the Chrome background-throttle desync.
-- **Events:** only ever bind/unbind our namespaced `global_tick.timetool2`. Never
+- **Events:** timetool2 binds no `global_tick` at all (rAF + its own interval). If one is
+  ever needed, namespace it (`global_tick.timetool2`) and never
   `$(TribalWars).off("global_tick")` (would rip out off-pack/the planner). DESIGN.md §11.
 - **Planner/off-pack contract:** read `arrivalTimestamp` (epoch ms) + `endTimeWarning`
   from `document.referrer` and fill directly (no parsing). Verified byte-compatible with
@@ -196,7 +195,7 @@ original script). Drop local copies in the repo root to consult them; nothing in
   fixed strings and bounded patterns; complex regexes catastrophically backtrack and hang.
 - `off-pack.js` — Devil's off-pack/planner. Source of the `arrivalTimestamp` contract.
 
-## Status (ready to submit, 2026-12-10)
+## Status (submitted to the Script Library 2026-12-10, awaiting review)
 
 Everything is wired and was checked on a live enc1 page (DESIGN.md "Verified on a live
 page"): server-time clock, click-to-fill with ms, "Send in" column, remember, beeps (off by
