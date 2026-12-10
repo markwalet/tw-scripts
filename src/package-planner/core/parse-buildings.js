@@ -12,7 +12,9 @@
 // ("Warehouse - today at 13:09", seen on enc1). Only the tooltip's digits are read (the
 // clock time, the same in every language); the last step's is the queue's end. The levels
 // shown are without the queue. Verified live on enc1 (2026-11-22): every queued village's
-// end time read, no warning.
+// end time read, no warning. The column headers' images carry the game's own building names
+// (`<th><a …order=snob><img src="…/buildings/snob.webp" data-title="Academy">`): build mode's
+// cards name the steps with them, in the game's language.
 
 import { parseHtml, find, findAll, textOf, hasClass, intOf, is } from '../../shared/html.js';
 import { headerVillageCount, pageNumbers } from '../../shared/overview.js';
@@ -28,6 +30,12 @@ export function clockSeconds(text) {
   const m = [...text.matchAll(/(\d{1,2}):(\d{2})(?::(\d{2}))?/g)].pop();
   return m ? +m[1] * 3600 + +m[2] * 60 + +(m[3] ?? 0) : null;
 }
+
+/** The building key in an image's file name ("…/buildings/main.webp", "main(1).webp"); '' = none. @param {El | undefined} img */
+const buildingOf = (img) => /([a-z_]+)(?:\(\d+\))?\d*\.(?:webp|png|gif)(?:\?|$)/.exec(img?.attrs.src ?? '')?.[1] ?? '';
+
+/** An element's tooltip text: TW moves `title` to `data-title` once rendered. @param {El | undefined} e */
+const tipOf = (e) => e?.attrs.title || e?.attrs['data-title'] || '';
 
 /** @param {El} tr */
 function villageId(tr) {
@@ -59,11 +67,19 @@ export function parseBuildings(html) {
   const queue = new Map();
   /** @type {Map<number, number | null>} village id -> clock time the queue ends (seconds after midnight; null = unreadable) */
   const queueEnd = new Map();
+  /** @type {Map<string, string>} building key -> the game's own name (the column headers' tooltips, in the game's language) */
+  const names = new Map();
   const pages = pageNumbers(root);
   const table = find(root, is({ tag: 'table', id: 'buildings_table' }));
   if (!table) {
     warnings.push('buildings: buildings table not found');
-    return { levels, mines, all, queue, queueEnd, expectedCount: null, pages, warnings };
+    return { levels, mines, all, queue, queueEnd, names, expectedCount: null, pages, warnings };
+  }
+  for (const th of findAll(table, (e) => e.tag === 'th')) {
+    // Any header image with a tooltip: only building keys are ever looked up.
+    const img = find(th, (e) => e.tag === 'img');
+    const key = buildingOf(img);
+    if (key && tipOf(img) && !names.has(key)) names.set(key, tipOf(img));
   }
 
   const rows = findAll(table, (el) => el.tag === 'tr' && Number.isFinite(villageId(el)));
@@ -83,8 +99,8 @@ export function parseBuildings(html) {
       const imgs = findAll(q, (e) => e.tag === 'img');
       // The building's image (a cancel icon may sit next to it).
       const img = imgs.find((e) => /\/buildings\//.test(e.attrs.src || '')) ?? imgs[0];
-      const building = /([a-z_]+)(?:\(\d+\))?\d*\.(?:webp|png|gif)(?:\?|$)/.exec(img?.attrs.src ?? '')?.[1] ?? '';
-      const tip = img?.attrs.title || img?.attrs['data-title'] || q.attrs.title || q.attrs['data-title'] || '';
+      const building = buildingOf(img);
+      const tip = tipOf(img) || tipOf(q);
       return { building, end: clockSeconds(tip) };
     }).filter((x) => x.building);
     queue.set(villageId(tr), icons.map((x) => x.building));
@@ -105,6 +121,7 @@ export function parseBuildings(html) {
     all,
     queue,
     queueEnd,
+    names,
     expectedCount: headerVillageCount(table),
     pages,
     warnings,
@@ -118,6 +135,6 @@ export function parseBuildings(html) {
 
 /** parseBuildings in the shape loadOverview() takes: academy + mine levels, every level and the queue, keyed by village id. @param {string} html */
 export function buildingsEntries(html) {
-  const { levels, mines, all, queue, queueEnd, ...rest } = parseBuildings(html);
+  const { levels, mines, all, queue, queueEnd, ...rest } = parseBuildings(html); // rest: names, paging, warnings
   return { ...rest, entries: [...levels.entries()].map(([id, academy]) => /** @type {[number, BuildingsRow]} */ ([id, { academy, mines: mines.get(id) || null, levels: all.get(id) ?? {}, queue: queue.get(id) ?? [], queueEnd: queueEnd.get(id) ?? null }])) };
 }

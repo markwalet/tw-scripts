@@ -10,13 +10,13 @@ import * as esbuild from 'esbuild';
 const bundleOf = async (options) => (await esbuild.build({ ...options, write: false })).outputFiles[0].text;
 const scripts = {
   'Noble Package Planner': await bundleOf(plannerOptions),
-  'Build Resource Planner': await bundleOf(buildPlannerOptions),
+  'AM Resource Planner': await bundleOf(buildPlannerOptions),
   'Warehouse Balancer': await bundleOf(balancerOptions),
 };
 
 test('bundle audit: each script holds only its own plan (the approved planner nothing of the others)', () => {
   const marks = { packages: /nobleTarget|storableAfter/, build: /solveBuild|Account Manager/, balance: /solveBalance|balanceAtRisk/ };
-  const own = { 'Noble Package Planner': 'packages', 'Build Resource Planner': 'build', 'Warehouse Balancer': 'balance' };
+  const own = { 'Noble Package Planner': 'packages', 'AM Resource Planner': 'build', 'Warehouse Balancer': 'balance' };
   for (const [name, bundle] of Object.entries(scripts)) {
       for (const [mode, re] of Object.entries(marks)) assert.equal(re.test(bundle), mode === own[name], `${name}: ${mode}`);
     }

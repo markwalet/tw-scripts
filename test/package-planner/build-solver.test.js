@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { solveBuild, BUILD_DEFAULTS } from '../../src/package-planner/core/build-solver.js';
+import { academyDense } from './fixtures/academy-dense.js';
 
 const village = (id, x, y, res, merchants = 100, extra = {}) => ({ id, x, y, res, merchants, storage: 400000, ...extra });
 /** An AM village: its steps as [wood, clay, iron, minutes]. */
@@ -333,4 +334,24 @@ test('a big world solves quickly (500 villages, 150 AM villages)', () => {
   const ms = performance.now() - t0;
   assert.ok(ms < 3000, `${Math.round(ms)} ms`);
   assert.ok(plan.reached > 0);
+});
+
+test('dense real account: the pair budget, not 20 nearest per sender (wood spread thin)', () => {
+  // The 236-village account (§5 pruning), 7 of 10 villages Account Manager villages with
+  // 12 seeded steps each. Its wood is spread thin, so a step draws on many villages: each
+  // sender's 20 nearest targets left 21-27 villages at the hour, the pair budget 55-63
+  // (every pair 58-68), measured on three seeds; this one 21 -> 53 of 158.
+  let a = 7;
+  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 4294967296);
+  const world = { villages: academyDense.world.villages.map(({ academy, ...v }) => (rnd() < 0.7
+    ? { ...v, production: v.production ?? [9504, 9504, 9504], build: { queueSeconds: Math.round(rnd() * 1200), steps: Array.from({ length: 12 }, () => {
+      const big = 15000 * (0.08 + rnd() * 0.92);
+      return { cost: [big, big, big * 0.8].map(Math.round), seconds: Math.round(600 + rnd() * 3000) };
+    }) } }
+    : v)) };
+  const o = { worldSpeed: 3.6, targetSeconds: 3600, maxTravelSeconds: 3600, countProduction: true };
+  const budget = solveBuild(world, o);
+  const nearest = solveBuild(world, { ...o, pairBudget: 0 });
+  assert.deepEqual(verify(world, o, budget), []);
+  assert.ok(budget.reached >= 2 * nearest.reached, `${budget.reached} vs ${nearest.reached} at the hour`);
 });

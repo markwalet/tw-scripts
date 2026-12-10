@@ -208,6 +208,26 @@ function solveOnce(/** @type {ReturnType<typeof candidates>} */ pairs, /** @type
 }
 
 /**
+ * How many of its nearest targets each source keeps: every pair when they fit `budget`,
+ * else the widest K that does, never below `min` (build mode uses it too).
+ * @param {number[]} lengths  per source, its targets within the travel time
+ * @param {number} budget @param {number} min
+ */
+export function widestK(lengths, budget, min) {
+  const pairsAt = (/** @type {number} */ k) => lengths.reduce((sum, n) => sum + Math.min(n, k), 0);
+  if (pairsAt(Infinity) <= budget) return Infinity;
+  // pairsAt grows with K: binary search.
+  let lo = min;
+  let hi = lengths.reduce((m, n) => Math.max(m, n), lo);
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pairsAt(mid) <= budget) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/**
  * Candidate pairs under the user's max travel time: per source its K nearest academies,
  * nearest first. K is as wide as `pairBudget` allows (every pair when they fit), at least
  * `nearestAcademies`. Travel time grows with distance, so the K nearest within a tighter
@@ -233,20 +253,7 @@ function candidates(/** @type {{ villages: Village[] }} */ world, /** @type {typ
     return list;
   };
   const within = group.map(nearOf);
-  const lengths = within.map((l) => l.length);
-  const pairsAt = (/** @type {number} */ k) => lengths.reduce((sum, n) => sum + Math.min(n, k), 0);
-  let K = Infinity;
-  if (pairsAt(Infinity) > o.pairBudget) {
-    // The widest K within the budget (pairsAt grows with K).
-    let lo = o.nearestAcademies;
-    let hi = Math.max(lo, ...lengths);
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (pairsAt(mid) <= o.pairBudget) lo = mid;
-      else hi = mid - 1;
-    }
-    K = lo;
-  }
+  const K = widestK(within.map((l) => l.length), o.pairBudget, o.nearestAcademies);
   const lists = new Map(group.map((v, i) => [v, within[i].slice(0, K)]));
   const near = senders.map((v, s) => /** @type {any[]} */ (lists.get(v)).map((e) => ({ s, ...e })));
   /** Per academy: the longest trip any sender-group village could make there (merchants or not). */

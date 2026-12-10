@@ -1,10 +1,10 @@
-// package-planner/core/strings-build.js — the Build Resource Planner's own labels (the
+// package-planner/core/strings-build.js — the AM Resource Planner's own labels (the
 // shared ones are in i18n.js; DESIGN-package-planner.md §10). English and Dutch.
 
 /** @type {{ en: Record<string, string>, nl: Record<string, string> }} */
 export const BUILD_STRINGS = {
   en: {
-    scriptName: 'Build Resource Planner',
+    scriptName: 'AM Resource Planner',
     calc: 'Plan building',
     intro: 'Plans market transports so every village the Account Manager develops can pay for its next building time.',
     maxTravelHint: 'Longest trip a transport may take (h:mm). Empty: the building time.',
@@ -18,6 +18,8 @@ export const BUILD_STRINGS = {
     buildDetail: '{merchants} merchants · {managed} Account Manager villages · {villages} villages read',
     noBuildTransports: 'No transports needed: your Account Manager villages can pay for their building themselves.',
     noBuildSteps: 'No transport can pay for another build step with the resources and merchants available now.',
+    noManaged: 'No village to plan for: the Account Manager develops none of the receiving villages (active, with a construction template).',
+    templateNotFound: 'Account Manager template not found: {names}. Those villages get nothing; check their template in the Account Manager.',
     cardBuild: 'Building covered: {before} → {after}',
     cardSteps: 'pays for {steps}',
     reducedBuild: 'Reduced: some steps may be short (the game reports a source village has less than planned).',
@@ -52,7 +54,7 @@ export const BUILD_STRINGS = {
     b_wall: 'Wall',
   },
   nl: {
-    scriptName: 'Bouwplanner',
+    scriptName: 'AM-grondstoffenplanner',
     calc: 'Bouwen plannen',
     intro: 'Plant markttransporten zodat elk dorp dat de accountmanager opbouwt zijn volgende bouwtijd kan betalen.',
     maxTravelHint: 'Langste reis die een transport mag maken (u:mm). Leeg: de bouwtijd.',
@@ -66,6 +68,8 @@ export const BUILD_STRINGS = {
     buildDetail: '{merchants} handelaren · {managed} accountmanagerdorpen · {villages} dorpen gelezen',
     noBuildTransports: 'Geen transporten nodig: je accountmanagerdorpen kunnen hun bouw zelf betalen.',
     noBuildSteps: 'Met de grondstoffen en handelaren die er nu zijn, kan geen transport nog een bouwstap betalen.',
+    noManaged: 'Geen dorp om voor te plannen: de accountmanager bouwt geen van de ontvangende dorpen op (actief, met een bouwsjabloon).',
+    templateNotFound: 'Sjabloon van de accountmanager niet gevonden: {names}. Die dorpen krijgen niets; controleer hun sjabloon in de accountmanager.',
     cardBuild: 'Bouwtijd gedekt: {before} → {after}',
     cardSteps: 'betaalt {steps}',
     reducedBuild: 'Verminderd: mogelijk komen stappen tekort (volgens het spel heeft een brondorp minder dan gepland).',

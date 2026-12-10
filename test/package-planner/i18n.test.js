@@ -13,7 +13,7 @@ test('planner i18n: each script has its own labels, none shadows a shared one', 
     for (const k of Object.keys(table.en)) assert.equal(shared(k), k, `${k} is also shared`);
     for (const k of ['scriptName', 'calc', 'intro', 'maxTravelHint']) assert.ok(table.en[k], `${k} missing`);
   }
-  assert.deepEqual([PACKAGE_STRINGS, BUILD_STRINGS, BALANCE_STRINGS].map((x) => x.en.scriptName), ['Noble Package Planner', 'Build Resource Planner', 'Warehouse Balancer']);
+  assert.deepEqual([PACKAGE_STRINGS, BUILD_STRINGS, BALANCE_STRINGS].map((x) => x.en.scriptName), ['Noble Package Planner', 'AM Resource Planner', 'Warehouse Balancer']);
   assert.ok(BUILD_STRINGS.en.targetLabel && BALANCE_STRINGS.en.targetLabel && !PACKAGE_STRINGS.en.targetLabel);
   assert.equal(translator('en', PACKAGE_STRINGS)('cardBuild'), 'cardBuild', 'the package script has no build labels');
 });

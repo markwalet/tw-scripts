@@ -1,5 +1,5 @@
 // package-planner/app.js — what the three planner scripts share (DESIGN-package-planner.md):
-// the Noble Package Planner (bootstrap.js), the Build Resource Planner (bootstrap-build.js)
+// the Noble Package Planner (bootstrap.js), the AM Resource Planner (bootstrap-build.js)
 // and the Warehouse Balancer (bootstrap-balance.js). Registers with TW, opens the popup and
 // checks the preconditions. Each plan reads the Production, Buildings and Trader (incoming)
 // overviews (what is on the way counts as arrived), then hands them to the script's own
@@ -28,7 +28,7 @@ import { createSettingsPanel } from './ui/settings-panel.js';
  *   cfg: ReturnType<typeof parseWorldConfig>,
  *   settings: Settings,
  *   prod: { byId: Map<number, import('../shared/parse-prod.js').ProdVillage> },
- *   buildings: { byId: Map<number, import('./core/parse-buildings.js').BuildingsRow> },
+ *   buildings: { byId: Map<number, import('./core/parse-buildings.js').BuildingsRow>, first?: { names?: Map<string, string> } },
  *   incoming: Awaited<ReturnType<typeof loadIncoming>>,
  *   senders: Set<number> | null, receivers: Set<number> | null,
  *   warnings: string[],

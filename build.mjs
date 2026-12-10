@@ -1,9 +1,9 @@
 // Build: bundle src/ into single, NON-minified, readable scripts (each one IIFE):
-//   dist/send-timer.js          (timetool2, public name Send Timer; entry src/bootstrap.js)
-//   dist/package-planner.js     (entry src/package-planner/bootstrap.js)
-//   dist/build-planner.js       (entry src/package-planner/bootstrap-build.js)
-//   dist/warehouse-balancer.js  (entry src/package-planner/bootstrap-balance.js)
-//   dist/troop-overview.js   (entry src/troop-overview/bootstrap.js)
+//   dist/send-timer.js         (timetool2, public name Send Timer; entry src/bootstrap.js)
+//   dist/package-planner.js    (entry src/package-planner/bootstrap.js)
+//   dist/am-resource-planner.js (entry src/package-planner/bootstrap-build.js)
+//   dist/warehouse-balancer.js (entry src/package-planner/bootstrap-balance.js)
+//   dist/troop-overview.js     (entry src/troop-overview/bootstrap.js)
 // Readable output is a hard requirement — TW reviewers read the hosted files.
 // JSDoc type comments are stripped automatically (esbuild re-prints the AST and drops
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
@@ -120,8 +120,8 @@ export const plannerOptions = planner('bootstrap.js', 'package-planner.js', [
 ]);
 
 /** @type {import('esbuild').BuildOptions} */
-export const buildPlannerOptions = planner('bootstrap-build.js', 'build-planner.js', [
-  `// Build Resource Planner — TribalWars market-transport planner.`,
+export const buildPlannerOptions = planner('bootstrap-build.js', 'am-resource-planner.js', [
+  `// AM Resource Planner — TribalWars market-transport planner.`,
   `// Plans transports between your own villages so every village the Account Manager`,
   `// develops can pay for its next hour (setting) of building.`,
   `// Network: read-only GETs of the premium overviews, the public world config, the Account`,
@@ -170,7 +170,7 @@ export const troopsOptions = {
 const builds = [
   { name: 'dist/send-timer.js', options: timetool2Options },
   { name: 'dist/package-planner.js', options: plannerOptions },
-  { name: 'dist/build-planner.js', options: buildPlannerOptions },
+  { name: 'dist/am-resource-planner.js', options: buildPlannerOptions },
   { name: 'dist/warehouse-balancer.js', options: balancerOptions },
   { name: 'dist/troop-overview.js', options: troopsOptions },
 ];

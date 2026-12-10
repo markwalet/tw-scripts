@@ -28,7 +28,7 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
   | Script | Entry | Built file | Settings key |
   |---|---|---|---|
   | Noble Package Planner | `bootstrap.js` | `dist/package-planner.js` | `<world>pp_settings` (as approved) |
-  | Build Resource Planner (§10) | `bootstrap-build.js` | `dist/build-planner.js` | `<world>pp_build_settings` |
+  | AM Resource Planner (§10) | `bootstrap-build.js` | `dist/am-resource-planner.js` | `<world>pp_build_settings` |
   | Warehouse Balancer (§11) | `bootstrap-balance.js` | `dist/warehouse-balancer.js` | `<world>pp_balance_settings` |
   Why: the approved planner's update stays small and is reviewed on its own; build and
   balance mode were never reviewed and get their own review; each popup has one button and
@@ -64,6 +64,11 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
   limit"); one column on mobile. A *⚙ Settings* bar unfolds it (folded at first, remembered per script);
   folded, the bar shows the settings in one line (`max 0:15 · All → All · reserve 0/0/0 ·
   0 merchants`).
+- **Published** (2026-12-10): the Noble Package Planner update above went live.
+- **AM Resource Planner made ready for submission** (2026-12-10, §10 "Submission"): the
+  package planner's pair budget instead of a fixed 20 nearest per sender, a stack overflow
+  on very large accounts fixed, the cards name buildings as the game does (any language),
+  the actionable warnings and a "no Account Manager village" summary in English and Dutch.
 
 ## 1. User flow
 
@@ -355,7 +360,8 @@ closed). Details that were measured:
   20: same packages everywhere (±1); 500/120 half-full 0.54–0.65 → 0.66–1.06 s, nearly
   empty / few merchants 1.2–1.7 → 2.2–2.9 s (those were already the slow ones), production
   3h and 800/200 +0.05–0.15 s; synthetic resources are spread evenly, so pruning never cost
-  them anything. Build and balance mode still use a fixed K above 10,000 pairs.
+  them anything. Build mode uses the same budget since 2026-12-10 (§10); balance mode still
+  a fixed K above 10,000 pairs.
 - **Combined loads** (#15). The flow counts a merchant per 1000 of *one* resource; a
   merchant really carries 1000 of any mix. Each academy's overshoot is trimmed off one
   transport when one carries enough of every resource (so its partial loads share
@@ -591,7 +597,8 @@ steps don't need (using its own stock is free, so the flow prefers it anyway).
 | Costs, build times | `/interface.php?func=get_building_info` (public, cache per world) |
 
 - **Active = the row has a link with `action=village_status` and `status=1`** (seen on an
-  Active row). Rows without it (Not managed, presumably paused) get no demand and can only
+  Active row). Rows without it (Not managed; Paused, whose *Continue* link has no `status=`,
+  seen live 2026-12-10) get no demand and can only
   give. Never read the translated status text. The link is an action: never requested.
 - **Template matching by name**, trimmed, allowing the dropdown's ` (System)` suffix. A
   name matching no template is a **visible warning**, never silent zero demand.
@@ -651,8 +658,9 @@ it makes room for waits for a later run.
 target), `core/build-model.js` (overviews + AM pages → solver input), `core/build-solver.js`,
 `buildPlanView` in `core/plan-view.js`; the levels and queue come with the Buildings overview
 (`parse-buildings.js`), population with the Production overview (`order=pop`).
-- **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), K-nearest
-  pruning as §5. An AM village in the receiver group ships only its surplus beyond ALL its
+- **Solver**: the §5 flow network (`FlowNetwork` exported from `solver.js`), pruning by
+  §5's pair budget (`widestK`, 25,000 pairs; a fixed 20 nearest until 2026-12-10, see
+  "Submission" below). An AM village in the receiver group ships only its surplus beyond ALL its
   steps up to the target, planned or not. The first version
   kept only the planned steps' share, so on enc1 (2026-11-25, All → Unfinished Clay)
   receivers short of clay shipped their wood and iron out while below 4:00. Steps its
@@ -680,14 +688,24 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   (2026-11-26) that kept village 173's Clay pit 26 out of the plan (needs 25,586 wood,
   warehouse 27,266) although senders minutes away could bring it. The random-world check
   validates the warehouse with the farthest delivery actually planned.
-- **Not in v1**: §5's travel-cap search (#17), combined loads (#15) and local search. Random
-  worlds (300, `build-solver.test.js`) all validate; 500 villages / 150 AM villages ≈ 20 ms.
-- Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24` (English
-  building names in the i18n table, unknown keys as they are); the reduced note has no count.
+- **Not in v1**: §5's travel-cap search (#17), combined loads (#15), local search and the
+  work budget. Random worlds (300, `build-solver.test.js`) all validate.
+- Cards: `Building covered: 0:12 → 1:03`, `pays for Farm 22, Headquarters 24`; the reduced
+  note has no count. Building names are the game's own (2026-12-10): the Buildings overview's
+  column headers carry them as image tooltips (`<img src="…/buildings/snob.webp"
+  data-title="Academy">`, `title=` before TW's tooltips take it over), read with the overview
+  every plan reads anyway; the English/Dutch table is the fallback, then the key.
   Smoke scenario `build-mode` in `send.smoke.mjs`.
 - **Travel cap** (2026-11-22): without a max travel time set, build mode caps trips at its
   target (a step is due within that time; a later delivery leaves the village waiting).
   The collapsed line shows it (`Build 1:00 · Max 1:00 · …`); a set max travel time wins.
+  Kept after a measurement (2026-12-10; the dense 236-village account, 30% synthetic AM
+  villages, target 1:00, 3 seeds): villages reaching the hour at a cap of 0:15 / 0:30 /
+  0:45 / 1:00 / 2:00 = 50 / 81 / 86 / 86 / 86 of 86 (cheap steps; similar on the other
+  seeds). With expensive steps, 0:15 covers about a third less building time and nothing
+  changes from 0:45 up. The median trip stays 0:05–0:10 at every cap (nearest sender
+  first) and at most 5 villages wait > 0:15 for their first delivery, so a longer cap adds
+  only the few long trips that would otherwise leave a village with nothing.
   Package mode had no limit; since 2026-12-08 it caps at 0:15 when none is set (§6, the
   player's choice): on the user's 236-village account 44 packages within 0:15, 85 within
   0:30, 115 at 1:30 (§5 pruning). The player sets a longer time for more.
@@ -706,8 +724,32 @@ queue-length bug above, fixed; the third run sent 7 more cards and read every qu
 time: no "not readable" warning, so the queue icons and tooltips parse live). Reading each village's HQ for the AM's own next order was
 rejected: one request per AM village (~13 s for 65) is too slow.
 
-**Open:**
-- Live: `group=` on `am_village`; a paused row's link (`status=0`?). (The template page's
+**Submission (2026-12-10).** What the AM Resource Planner got to match the approved
+planner (§0):
+- **Pair budget.** The fixed 20 nearest targets per sender (above 10,000 pairs) failed the
+  way it did for packages (§5 pruning). Bench: the 236-village account (`academy-dense.js`)
+  with 7 of 10 villages under the Account Manager, 12 seeded steps each, 1:00 target:
+  villages reaching the hour 27/27/21 with 20 nearest → **63/62/55** with the budget (every
+  pair 60/68/58), covered time gained +18/+26/+22 h → +80/+82/+80 h, 15–20 ms → 160–220 ms.
+  Synthetic (resources spread evenly, so pruning cost little there): 500 villages / 350 AM
+  nearly empty 0.42 → 1.24 s (every pair 2.9 s), same covered time; 800/500 0.08 → 0.10 s
+  (full) and 0.7 → 1.4 s (nearly empty, +10 h covered; every pair 7.6 s). Test: "dense real
+  account" in `build-solver.test.js`.
+- **Stack overflow**: `Math.max(0, ...edges)` over every pair (~400k on 800/500 without a
+  budget) threw; now a loop.
+- **Dutch** as the planner: every label in `strings-build.js`; the two warnings a player
+  can act on (a template name the dropdown doesn't know; no village to plan for) moved from
+  `build-model.js` to the entry and its labels. No Account Manager village in the receiving
+  group: the summary says so instead of "0 of 0 … have 1:00" (smoke `build-no-am`); smoke
+  `build-nl` checks the Dutch popup and the header names. Diagnostic warnings stay English,
+  as in the planner.
+
+**Seen live** (nothing open):
+- 2026-12-10 (enc1, `am_village&group=0&page=-1`, one GET): 249 rows of 249
+  villages, so group 0 lists every village on one page. 70 "Active ( Pause )" with a
+  `status=1` link; 1 "Paused ( Continue )" whose `village_status` link has **no** `status=`;
+  178 "Not managed" with no `village_status` link. So a paused village is not planned for;
+  parse-am.test.js and the smoke fixture use that markup. (The template page's
   HTML and the dropdown's template ids were confirmed by the 2026-11-22 diagnostic:
   `li.sortable_row[data-building]`, `.level_absolute` "(Level 10)", `farm_upgrade_toggle`
   + `population_upgrades` value 10 selected, template id 6051 read and fetched.)
@@ -841,8 +883,28 @@ Approved: the version from `503cce9` (§0). The update to submit (`dist/package-
 > Unchanged: one click = one request, nothing automatic, read-only GETs plus the market
 > requests you click, at most 5 requests per second, no external calls.
 
-The Build Resource Planner and the Warehouse Balancer are submitted separately, each with
-its own banner (`build.mjs`) as the reviewer text.
+The AM Resource Planner and the Warehouse Balancer are submitted separately, each with
+its own banner (`build.mjs`) as the reviewer text. The AM Resource Planner
+(`dist/am-resource-planner.js`), new:
+
+> **AM Resource Planner** (premium account, Account Manager)
+> Plans market transports between your own villages so every village the Account Manager
+> develops can pay for its next hour of building (setting) — planned for all villages at
+> once, not one by one. Open it from the quickbar on any page and press *Plan building*.
+> It reads each village's construction template and build queue, works out the next steps
+> the Account Manager will build (including its farm and warehouse rules), and gives the
+> villages with the least building covered their next step first, so no village is left
+> waiting while another gets hours. You get one card per receiving village: its building
+> time covered before → after, the steps the resources pay for, and when the last merchants
+> arrive. Each card has one button that sends TW's own *Request resources* for that village
+> (fallback: one transport per click). Building stays with the Account Manager.
+> **Rules**: one click = one action; buttons lock 200 ms after each click; nothing is sent,
+> built or queued automatically. It only reads your premium overviews, the Account
+> Manager's construction list, the templates in use, the world config and the public
+> building config — all from TribalWars, at most 5 requests per second. No external calls.
+> Settings (building time, default 1:00; travel limit, default the building time; reserve;
+> merchants to keep home; sender/receiver group) are saved per world. English, and Dutch on
+> tribalwars.nl. Source: readable, not minified.
 
 ScriptAPI author: `markwalet`, `scripts@tw-tracker.net` (`AUTHOR` in
 `src/package-planner/bootstrap.js`).

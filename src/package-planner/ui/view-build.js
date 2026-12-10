@@ -1,4 +1,4 @@
-// package-planner/ui/view-build.js — the Build Resource Planner's part of the popup
+// package-planner/ui/view-build.js — the AM Resource Planner's part of the popup
 // (DESIGN-package-planner.md §10): its summary (villages at the building time, why the
 // others are not) and what a card says (building covered before → after, the steps paid).
 
@@ -19,6 +19,8 @@ export const buildView = {
     const { t } = u;
     const { summary, cards } = /** @type {BuildPlanView} */ (v.plan);
     const time = hm(v.targetSeconds ?? 3600);
+    // Nothing to plan for: say why, not "0 of 0 villages".
+    if (!summary.managed) return [h('b', { text: t('noManaged') }), u.totalLine(v.totals), u.productionLine(v.production)];
     return [
       h('span', {}, [
         h('b', { text: plural(t, 'buildReached', summary.reached, { total: fmt(summary.managed), time }) }),
@@ -34,9 +36,9 @@ export const buildView = {
   card(c, chk, u) {
     const { t } = u;
     const b = /** @type {CardBuild} */ (/** @type {any} */ (c).build);
-    /** A building's name ("Farm 30"); unknown keys as they are. @param {{ building: string, level: number }} s */
+    /** A building's name ("Farm 30"): the game's own, else ours, else the key. @param {CardBuild['steps'][number]} s */
     const stepName = (s) => {
-      const name = t(`b_${s.building}`);
+      const name = s.name || t(`b_${s.building}`);
       return `${name === `b_${s.building}` ? s.building : name} ${s.level}`;
     };
     return {

@@ -9,7 +9,8 @@ TribalWars scripts. Three of them live here:
   plans market transports so academy villages can store noble resource packages. Spec:
   **`DESIGN-package-planner.md`** (§0: approval and the split). Same layering rules as
   below (adapter / pure core / ui). Its source tree also builds two more scripts: the
-  **Build Resource Planner** and the **Warehouse Balancer** (not submitted yet).
+  **AM Resource Planner** (ready for submission 2026-12-10, DESIGN-package-planner.md
+  §10 "Submission") and the **Warehouse Balancer** (not submitted yet).
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
   villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,
@@ -32,7 +33,7 @@ out of scope, permanently.
 ```bash
 npm install                       # once
 npm run build                     # bundle every script: dist/send-timer.js (timetool2),
-                                  #   dist/package-planner.js, build-planner.js,
+                                  #   dist/package-planner.js, am-resource-planner.js,
                                   #   warehouse-balancer.js, troop-overview.js
 npm run watch                     # rebuild both on change
 npm test                          # unit tests for core/ + shared/ (node --test)
@@ -69,7 +70,7 @@ src/
                    each script's adapter/tw.js hands in (the cast stays there)
   package-planner/ three scripts, one entry each (DESIGN-package-planner.md §0):
     bootstrap.js   Noble Package Planner -> dist/package-planner.js (the approved one)
-    bootstrap-build.js / bootstrap-balance.js  -> dist/build-planner.js / warehouse-balancer.js
+    bootstrap-build.js / bootstrap-balance.js  -> dist/am-resource-planner.js / warehouse-balancer.js
     app.js         what they share: register, popup, preconditions, the three overviews;
                    each entry passes its own plan (solve after a paint) and view. An entry
                    imports only its own mode: bundle-audit.test.js checks each file

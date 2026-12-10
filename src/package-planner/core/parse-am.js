@@ -6,7 +6,7 @@
 // village; the id is input.am_village_edit[value] (= span.village_anchor[data-id]); the
 // template is the 2nd cell as plain text (no id); an Active row's status cell holds the
 // Pause link `…action=village_status&village=<id>&status=1&h=…`. Rows without that link
-// (Not managed, presumably paused) get no demand. Never reads the translated status text.
+// (Not managed; Paused, whose Continue link has no status=) get no demand. Never reads the translated status text.
 // The template dropdown (select[name=template], top and bottom of the list) maps names
 // to ids: options read "Classic", system templates "Resources (System)".
 //

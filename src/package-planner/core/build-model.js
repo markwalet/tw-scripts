@@ -74,12 +74,12 @@ export function buildInput({ villages, buildings, am, templateIds, templates, in
     return sv;
   });
 
-  if (unknownNames.size) warnings.push(`account manager: template not found for ${[...unknownNames].map((n) => `"${n}"`).join(', ')}: those villages get nothing`);
   if (noBuildings) warnings.push(`buildings: ${noBuildings} Account Manager villages missing from the Buildings overview`);
   if (queueUnknown) warnings.push(`buildings: build queue end not readable for ${queueUnknown} Account Manager villages, counted as ending now`);
   if (noPop) warnings.push(`prod: no population for ${noPop} Account Manager villages, their farm rule is off`);
-  if (!managed.size) warnings.push('account manager: no active villages with a template');
   if (chains.size && !base) warnings.push(`config: base production not found, assumes ${CLASSIC_BASE_PRODUCTION}/hour`);
 
-  return { world: { villages: out }, options: { worldSpeed: speed ?? 1 }, chains, warnings };
+  // Templates no dropdown entry matches: a warning the player can act on, so the entry
+  // translates it (never silent zero demand).
+  return { world: { villages: out }, options: { worldSpeed: speed ?? 1 }, chains, warnings, unknownTemplates: [...unknownNames] };
 }

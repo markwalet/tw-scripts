@@ -13,8 +13,9 @@
  */
 
 /**
- * @typedef {{ before: number, after: number, steps: { building: string, level: number }[] }} CardBuild
- *   build mode: covered seconds before/after, and the steps these transports pay for
+ * @typedef {{ before: number, after: number, steps: { building: string, level: number, name?: string }[] }} CardBuild
+ *   build mode: covered seconds before/after, and the steps these transports pay for (`name`:
+ *   the game's own, from the Buildings overview's headers)
  */
 
 /** @param {number} n */
@@ -88,14 +89,15 @@ export function planView(plan, places, storableNow = 0) {
  * @param {import('./build-solver.js').BuildPlan} plan
  * @param {Map<number, Place>} places
  * @param {Map<number, { steps: { building: string, level: number }[] }>} chains  village id -> its build steps
+ * @param {Map<string, string | undefined>} [names]  building key -> the game's name
  */
-export function buildPlanView(plan, places, chains) {
+export function buildPlanView(plan, places, chains, names = new Map()) {
   const { cards } = planView({ packages: 0, perAcademy: [], transports: plan.transports, merchants: plan.merchants, longestSeconds: plan.longestSeconds, resourceHours: plan.resourceHours }, places);
   const byId = new Map(plan.targets.map((p) => [p.id, p]));
   /** @type {(Card & { build: CardBuild })[]} */
   const list = cards.map((c) => {
     const p = byId.get(c.id);
-    const steps = (chains.get(c.id)?.steps ?? []).slice(p?.free ?? 0, p?.steps ?? 0).map(({ building, level }) => ({ building, level }));
+    const steps = (chains.get(c.id)?.steps ?? []).slice(p?.free ?? 0, p?.steps ?? 0).map(({ building, level }) => ({ building, level, name: names.get(building) }));
     return { ...c, build: { before: p?.before ?? 0, after: p?.after ?? 0, steps } };
   });
   /** Villages below the target per reason, most actionable first; reasons without villages left out. */

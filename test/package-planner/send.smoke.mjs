@@ -1,8 +1,9 @@
 // Headless smoke test of sending (#6): runs the BUILT planners (dist/package-planner.js;
-// dist/build-planner.js and dist/warehouse-balancer.js for their scenarios) in Chrome
+// dist/am-resource-planner.js and dist/warehouse-balancer.js for their scenarios) in Chrome
 // with stubbed TW globals (TribalWars.post records calls and never touches a server) on
 // overview fixtures with several targets, then clicks through the popup.
 //   npm run build && node test/package-planner/send.smoke.mjs
+//   (SMOKE_ONLY=build-nl,build-no-am to run some; SMOKE_SHOTS=<dir> for a screenshot of each)
 // Checks: lock ~200 ms, sent card moves to the bottom (list keeps its length), focus moves
 // to the next button (holding Enter = repeated clicks on the focused button), one request
 // per click, the failure path and the fallback. #19: a game error fails only its card (its
@@ -30,13 +31,13 @@ import { academyPage } from './fixtures/academy.js';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 /** One built file per script (2026-12-10: the planner's three modes became three scripts). */
-const bundles = Object.fromEntries(['package-planner', 'build-planner', 'warehouse-balancer'].map((f) => [f, readFileSync(new URL(`../../dist/${f}.js`, import.meta.url), 'utf8')]));
+const bundles = Object.fromEntries(['package-planner', 'am-resource-planner', 'warehouse-balancer'].map((f) => [f, readFileSync(new URL(`../../dist/${f}.js`, import.meta.url), 'utf8')]));
 const fx = { ...clusterFixtures(4), academy: academyPage(2, 3), ...amFixtures() };
 
 /** Build mode (§10): the Account Manager list (X04 villages, short of iron, Active on "Classic"; 101 paused), one template, the building config. */
 function amFixtures() {
   const row = (id, active) => `<tr class="row_a"><td><input class="am_village_edit" type="checkbox" name="villages[]" value="${id}"></td><td>Classic</td><td>0 / 50</td>
-    <td>${active ? ` Active ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=1&amp;h=x">Pause</a> )` : ` Paused ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=0&amp;h=x">Resume</a> )`}</td><td></td></tr>`;
+    <td>${active ? ` Active ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=1&amp;h=x">Pause</a> )` : ` Paused ( <a href="/game.php?screen=am_village&amp;action=village_status&amp;village=${id}&amp;h=x">Continue</a> )`}</td><td></td></tr>`;
   const select = '<select name="template"><option value="12">Resources (System)</option><option value="40">Classic</option></select>';
   const amVillages = `<html><body>${select}<table id="village_table"><tr><th>Village</th></tr>${[104, 204, 304, 404].map((id) => row(id, true)).join('')}${row(101, false)}</table></body></html>`;
   const step = (b, l) => `<tr class="sortable_row" data-building="${b}"><td><span class="level_relative">+1</span> <span class="level_absolute">(Level ${l})</span></td></tr>`;
@@ -58,7 +59,12 @@ function stubs(fx, scenario) {
   // No mine levels -> no production counted at the targets (no longer a setting): the stock
   // scenarios below are derived from a plan without it.
   if (scenario.noMines) fx.buildings = fx.buildings.replace(/\bb_(wood|stone|iron)\b/g, 'x_$1');
-  window.game_data = { world: 'en1', market: 'en', device: mobile ? 'mobile' : 'desktop', majorVersion: '9', link_base_pure: '/game.php?village=101&screen=',
+  // Build mode on tribalwars.nl: Dutch labels; the building names come from the game's own
+  // Buildings overview headers (here one renamed, to see it is the header that is used).
+  if (scenario.market === 'nl') fx.buildings = fx.buildings.replace('data-title="Farm"', 'data-title="Boerderij (header)"');
+  // No Account Manager village: every row paused (live: a "Continue" link without status=).
+  if (scenario.noAm) fx.amVillages = fx.amVillages.replace(/&amp;status=1/g, '');
+  window.game_data = { world: 'en1', market: scenario.market ?? 'en', device: mobile ? 'mobile' : 'desktop', majorVersion: '9', link_base_pure: '/game.php?village=101&screen=',
     player: { id: 1, sitter: mobile ? '7' : '0' }, features: { Premium: { active: true } } };
   window.UI = { SuccessMessage() {}, ErrorMessage() {} };
   if (scenario.name === 'hold-enter') {
@@ -226,12 +232,9 @@ async function driver(scenario) {
       check('settings: nothing wider than the form', $$('.pp-form *').every((e) => e.getBoundingClientRect().right <= form.right + 0.5), $$('.pp-form *').filter((e) => e.getBoundingClientRect().right > form.right + 0.5).map((e) => e.tagName));
     }
     $$('.pp-calc button')[0].click();
-    await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
+    await until(() => $$(scenario.nobles || scenario.noAm ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
       check('desktop: the hold-Enter hint above the cards', /hold Enter/.test($$('.pp-hint')[0]?.textContent ?? ''));
-      // One scrollbar (the game's popup), and never wider than the room it leaves.
-      check('the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
-      check('the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
       // One scrollbar (the game's popup), and never wider than the room it leaves.
       check('the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
       check('the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
@@ -338,6 +341,9 @@ async function driver(scenario) {
       throw 'done';
     }
     if (scenario.name === 'build-mode') {
+      // Same popup as the noble planner: one scrollbar (the game's), never wider than its room.
+      check('build: the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
+      check('build: the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
       const am = window.__gets.filter((u) => u.includes('am_village'));
       check('reads the AM list (all, one page) and the one template in use, once', am.length === 2 && /am_village&group=0&page=-1/.test(am[0]) && /mode=queue&template=40/.test(am[1]), am);
       check('reads the building config', window.__gets.some((u) => u.includes('get_building_info')), window.__gets);
@@ -356,6 +362,20 @@ async function driver(scenario) {
       const labels = $$('.pp-form .pp-l').map((l) => l.textContent);
       check('settings: no noble target', !labels.some((l) => /noble/i.test(l)), labels);
       check('its own settings key, the planner\'s untouched', !!localStorage.getItem('en1pp_build_settings') && !localStorage.getItem('en1pp_settings'), Object.keys(localStorage));
+      throw 'done';
+    }
+    if (scenario.name === 'build-nl') {
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('nl: the script speaks Dutch', $$('.pp-calc button')[0].textContent === 'Bouwen plannen' && /van 4 accountmanagerdorpen/.test(summary), summary);
+      const card = $$('.pp-card')[0];
+      check('nl: card in Dutch, steps named as the game names them', /Bouwtijd gedekt: 0:00 → \d+:\d\d/.test(card.textContent) && card.textContent.includes('betaalt Boerderij (header) 22'), card.textContent);
+      check('nl: the send button in Dutch', /Aanvragen/.test(sendButtons()[0].textContent), sendButtons()[0].textContent);
+      throw 'done';
+    }
+    if (scenario.name === 'build-no-am') {
+      const summary = $$('.pp-summary')[0]?.textContent ?? '';
+      check('no Account Manager village: says so, no "0 of 0" and no cards', /No village to plan for: the Account Manager develops none/.test(summary) && !/0 of 0/.test(summary) && !$$('.pp-card').length, summary);
+      check('reads no template page', window.__gets.filter((u) => u.includes('mode=queue')).length === 0, window.__gets);
       throw 'done';
     }
     if (scenario.name === 'balance-mode') {
@@ -560,6 +580,8 @@ const scenarios = [
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
   { name: 'build-mode', script: 'build' },
+  { name: 'build-nl', script: 'build', market: 'nl' },
+  { name: 'build-no-am', script: 'build', noAm: true },
   // Balance (§11): next run in 2:00, 8 cluster villages fill up before it.
   { name: 'balance-mode', script: 'balance', settings: { targetSeconds: 7200 } },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
@@ -584,8 +606,10 @@ const scenarios = [
 const dir = mkdtempSync(join(tmpdir(), 'pp-smoke-'));
 let failed = 0;
 try {
-  for (const s of scenarios) {
-    const bundle = bundles[{ build: 'build-planner', balance: 'warehouse-balancer' }[s.script] ?? 'package-planner'];
+  // SMOKE_ONLY=build-nl,… runs only those; SMOKE_SHOTS=<dir> also saves a screenshot of each.
+  const only = process.env.SMOKE_ONLY?.split(',');
+  for (const s of scenarios.filter((x) => !only || only.includes(x.name))) {
+    const bundle = bundles[{ build: 'am-resource-planner', balance: 'warehouse-balancer' }[s.script] ?? 'package-planner'];
     const run = `<script>${bundle.replace(/<\/script/gi, '<\\/script')}</script>`;
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <script>(${stubs})(${JSON.stringify(fx).replace(/</g, '\\u003c')}, ${JSON.stringify(s)});</script>
@@ -597,6 +621,10 @@ ${s.twice ? run + run : run}
     writeFileSync(file, s.name === 'mobile-sitter' ? narrow(html) : html);
     const dom = execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(dir, 'profile')}`,
       '--virtual-time-budget=30000', '--dump-dom', `file://${file}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
+    if (process.env.SMOKE_SHOTS) {
+      execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${join(dir, 'profile')}`, '--hide-scrollbars',
+        '--virtual-time-budget=30000', '--window-size=760,1100', `--screenshot=${join(process.env.SMOKE_SHOTS, `${s.name}.png`)}`, `file://${file}`], { stdio: 'ignore', timeout: 120000 });
+    }
     const m = dom.match(/<pre id="smoke-result">([^<]*)<\/pre>/);
     if (!m) { console.log(`✗ ${s.name}: no result (driver did not finish)`); failed += 1; continue; }
     const out = JSON.parse(Buffer.from(m[1], 'base64').toString('utf8'));

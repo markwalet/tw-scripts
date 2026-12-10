@@ -58,15 +58,37 @@ Saved per world in your browser.
 Always counted, not settings: each academy's own production until its last transport
 arrives, and 2% of its warehouse kept free so everything that arrives fits.
 
-## Build Resource Planner and Warehouse Balancer (not submitted yet)
+## AM Resource Planner
 
-Two more scripts from the same source, with the same rules (one click = one action,
-read-only, no external calls) and their own settings:
+For every village the **Account Manager** develops: it plans market transports so each one
+can pay for its next hour (setting) of building. It reads each village's construction
+template and build queue, works out the next steps the Account Manager will build
+(including its farm and warehouse rules) and gives the villages with the least building
+covered their next step first. Same rules as the Noble Package Planner: one click = one
+action, read-only fetches (premium overviews, the Account Manager's construction list, the
+templates in use, the world and building config), at most 5 requests per second, no
+external calls.
 
-- **Build Resource Planner** (`dist/build-planner.js`): resources for the next hour
-  (setting) of building in every village the Account Manager develops.
-- **Warehouse Balancer** (`dist/warehouse-balancer.js`): moves surplus out of villages
-  whose warehouse fills up before your next run (setting, default 8:00).
+1. Build `dist/am-resource-planner.js` and add it to your quickbar.
+2. Run it on any page and click **Plan building**. The popup shows how many Account Manager
+   villages have the building time covered after everything arrives, why the others don't,
+   and one card per receiving village (covered time before → after, the steps it pays for).
+3. Click each card's **Request** button (or hold Enter).
+
+| Setting | Default |
+|---|---|
+| Building time per village | 1:00 |
+| Max travel time | the building time |
+| Reserve per resource / merchants to keep home | 0 |
+| Sender group / receiver group | all |
+
+English, and Dutch on tribalwars.nl. Needs a premium account; any world type.
+
+## Warehouse Balancer (not submitted yet)
+
+From the same source, with the same rules and its own settings
+(`dist/warehouse-balancer.js`): moves surplus out of villages whose warehouse fills up
+before your next run (setting, default 8:00).
 
 ## Development
 

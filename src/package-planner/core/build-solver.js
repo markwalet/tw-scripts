@@ -23,7 +23,7 @@
 // first version used the longest candidate trip, up to the 4:00 travel cap: enc1
 // 2026-11-26, a step that fit with minutes to spare was never planned). Not in v1: the travel-cap search, combined loads and local search of §5.
 
-import { FlowNetwork } from './solver.js';
+import { FlowNetwork, widestK } from './solver.js';
 
 /** @typedef {[number, number, number]} Res */
 /** @typedef {{ cost: Res, seconds: number }} BuildStep */
@@ -63,8 +63,11 @@ export const BUILD_DEFAULTS = Object.freeze({
   countProduction: false,
   /** Building time each village should have covered. */
   targetSeconds: 3600,
+  /** Candidate pairs: every one within the max travel time while they fit this budget,
+   *  beyond it each sender's K nearest targets, K as wide as it allows (as §5). */
+  pairBudget: 25000,
+  /** …but never fewer than this many per sender. */
   nearestTargets: 20,
-  allPairsUpTo: 10000,
 });
 
 const BIG = 1 << 30;
@@ -82,24 +85,28 @@ export function solveBuild(world, options = {}) {
   const senders = villages.filter((v) => v.sender !== false && v.merchants - o.keepMerchants > 0);
   const tIndex = new Map(targets.map((t, i) => [t, i]));
 
-  // Candidate pairs: per sender its K nearest targets (all on small worlds), within max travel.
-  const K = senders.length * targets.length <= o.allPairsUpTo ? Infinity : o.nearestTargets;
-  /** @type {{ s: number, a: number, d: number, seconds: number }[]} */
-  const edges = [];
-  /** Per target its nearest candidate trip: production counts until then (0 = none). */
-  const shortest = targets.map(() => Infinity);
-  senders.forEach((v, s) => {
-    /** @type {typeof edges} */
+  // Candidate pairs within the max travel time: every pair while they fit the budget, else
+  // per sender its K nearest targets (§5's pair budget; a fixed 20 nearest left a dense
+  // 236-village account at 27 of 173 villages reaching the hour instead of 63).
+  const within = senders.map((v) => {
+    /** @type {{ a: number, d: number, seconds: number }[]} */
     const list = [];
     targets.forEach((t, a) => {
       if (t === v) return;
       const d = Math.hypot(v.x - t.x, v.y - t.y);
       const seconds = Math.round((d * 360) / o.worldSpeed);
-      if (seconds <= o.maxTravelSeconds) list.push({ s, a, d, seconds });
+      if (seconds <= o.maxTravelSeconds) list.push({ a, d, seconds });
     });
-    list.sort((p, q) => p.d - q.d);
+    return list.sort((p, q) => p.d - q.d);
+  });
+  const K = widestK(within.map((l) => l.length), o.pairBudget, o.nearestTargets);
+  /** @type {{ s: number, a: number, d: number, seconds: number }[]} */
+  const edges = [];
+  /** Per target its nearest candidate trip: production counts until then (0 = none). */
+  const shortest = targets.map(() => Infinity);
+  within.forEach((list, s) => {
     for (const e of list.slice(0, K)) {
-      edges.push(e);
+      edges.push({ s, ...e });
       shortest[e.a] = Math.min(shortest[e.a], e.seconds);
     }
   });
@@ -180,7 +187,7 @@ export function solveBuild(world, options = {}) {
   const net = new FlowNetwork(1 + 4 * senders.length + 3 * targets.length);
   // A receiver's surplus is the last resort: every unit it ships costs more than the
   // longest route, so any sender outside the receiver group that can deliver goes first.
-  const lastResort = 1 + Math.max(0, ...edges.map((e) => Math.round(e.d * 100)));
+  const lastResort = 1 + edges.reduce((m, e) => Math.max(m, Math.round(e.d * 100)), 0);
   senders.forEach((v, s) => {
     net.addArc(0, V(s), v.merchants - o.keepMerchants, 0);
     for (let k = 0; k < 3; k++) net.addArc(V(s), P(s, k), exportable(v, k), tIndex.has(v) ? lastResort : 0);

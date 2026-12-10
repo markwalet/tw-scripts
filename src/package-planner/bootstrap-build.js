@@ -1,4 +1,4 @@
-// package-planner/bootstrap-build.js — entry point of the Build Resource Planner
+// package-planner/bootstrap-build.js — entry point of the AM Resource Planner
 // (DESIGN-package-planner.md §10): resources for the next hour (setting) of building in each
 // village the Account Manager develops. On top of what every planner reads (app.js): the
 // Account Manager's construction list, the templates its active villages use (one request
@@ -6,6 +6,7 @@
 
 import * as tw from './adapter/tw.js';
 import { runPlanner } from './app.js';
+import { fill } from './core/i18n.js';
 import { parseAmVillages, parseAmTemplate, templateId } from './core/parse-am.js';
 import { parseBuildingInfo } from './core/building-info.js';
 import { buildInput } from './core/build-model.js';
@@ -17,7 +18,7 @@ import { buildView } from './ui/view-build.js';
 runPlanner({
   mode: 'build',
   modeView: buildView,
-  async plan({ cfg, settings: s, prod, buildings, incoming, senders, receivers, warnings, render, afterPaint, totals, production }) {
+  async plan({ cfg, settings: s, prod, buildings, incoming, senders, receivers, warnings, t, render, afterPaint, totals, production }) {
     const am = parseAmVillages(await tw.fetchText(tw.amVillagesUrl()));
     warnings.push(...am.warnings);
     const { xml, cached } = await tw.buildingInfoXml();
@@ -48,12 +49,13 @@ runPlanner({
     });
     const limits = solverOptions(s);
     const plan = solveBuild(input.world, { ...input.options, ...limits });
+    if (input.unknownTemplates.length) warnings.push(fill(t('templateNotFound'), { names: input.unknownTemplates.map((n) => `"${n}"`).join(', ') }));
     warnings.push(...input.warnings);
     render({
       status: 'done',
       mode: 'build',
       targetSeconds: /** @type {number} */ (s.targetSeconds),
-      plan: buildPlanView(plan, prod.byId, input.chains),
+      plan: buildPlanView(plan, prod.byId, input.chains, buildings.first?.names),
       detail: { merchants: plan.merchants, managed: plan.targets.length, villages: villages.length },
       target: null,
       warnings,

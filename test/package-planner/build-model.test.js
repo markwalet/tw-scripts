@@ -27,11 +27,11 @@ const templates = new Map([[40, { steps: [{ building: 'main', level: 23 }, { bui
 const input = (extra = {}) => buildInput({ villages, buildings, am, templateIds, templates, info, config, targetSeconds: 3600, ...extra });
 
 test('only active villages with a known template get build steps; the rest only give', () => {
-  const { world, chains, warnings } = input();
+  const { world, chains, unknownTemplates } = input();
   assert.deepEqual(world.villages.filter((v) => v.build).map((v) => v.id), [103]);
   // Population full: the farm first, and it alone takes longer than the hour.
   assert.deepEqual(chains.get(103).steps.map((s) => `${s.building} ${s.level}`), ['farm 26']);
-  assert.match(warnings.join('\n'), /template not found for "Gone"/);
+  assert.deepEqual(unknownTemplates, ['Gone']);
   assert.equal(world.villages.find((v) => v.id === 103).production.length, 3);
 });
 
@@ -43,10 +43,11 @@ test('outside the receiver group: no build steps', () => {
 test('end to end on the real overviews: a plan and its cards', () => {
   const { world, options, chains } = input({ targetSeconds: 4 * 3600 });
   const plan = solveBuild(world, { ...options, countProduction: true });
-  const view = buildPlanView(plan, new Map(villages.map((v) => [v.id, v])), chains);
+  const names = new Map([['farm', 'Boerderij'], ['main', 'Hoofdgebouw']]);
+  const view = buildPlanView(plan, new Map(villages.map((v) => [v.id, v])), chains, names);
   assert.equal(view.summary.managed, 1);
   const t = plan.targets[0];
   assert.ok(t.after >= t.before);
   for (const c of view.cards) assert.equal(c.id, 103);
-  assert.deepEqual(view.cards[0]?.build.steps ?? [], chains.get(103).steps.slice(t.free, t.steps).map(({ building, level }) => ({ building, level })));
+  assert.deepEqual(view.cards[0]?.build.steps ?? [], chains.get(103).steps.slice(t.free, t.steps).map(({ building, level }) => ({ building, level, name: names.get(building) })));
 });

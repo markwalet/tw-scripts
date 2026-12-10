@@ -13,7 +13,8 @@ const row = (cls, id, template, status) => `
   <td>${status.includes('Pause') ? '<a href="/game.php?village=9063&amp;screen=am_village&amp;action=village_remove&amp;village=' + id + '&amp;h=x">Remove</a>' : ''}</td>
 </tr>`;
 const pause = (id) => ` Active ( <a href="/game.php?village=9063&amp;screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=1&amp;h=d70302">Pause</a> ) `;
-const resume = (id) => ` Paused ( <a href="/game.php?village=9063&amp;screen=am_village&amp;action=village_status&amp;village=${id}&amp;status=0&amp;h=d70302">Resume</a> ) `;
+// A paused row as seen live (enc1, 2026-12-10): "Continue", and its link has no status= at all.
+const resume = (id) => ` Paused ( <a href="/game.php?village=9063&amp;screen=am_village&amp;action=village_status&amp;village=${id}&amp;h=d70302">Continue</a> ) `;
 const select = `<select name="template"><option value="12">Resources (System)</option><option value="13">Offensive (System)</option><option value="40">Classic</option></select>`;
 
 const PAGE = `<html><body>

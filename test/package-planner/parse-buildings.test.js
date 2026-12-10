@@ -89,3 +89,14 @@ test('parseBuildings: no buildings table -> warning', () => {
   assert.equal(page.levels.size, 0);
   assert.match(page.warnings[0], /buildings table not found/);
 });
+
+test('parseBuildings: the game\'s own building names from the column headers (any language)', () => {
+  const { names } = parseBuildings(fixture);
+  assert.equal(names.get('main'), 'Headquarters');
+  assert.equal(names.get('garage'), 'Workshop');
+  assert.equal(names.get('hide'), 'Hiding place');
+  assert.equal(names.size, 16);
+  // Live pages carry title= until TW's tooltips move it to data-title.
+  const live = parseBuildings(fixture.replace('data-title="Academy"', 'title="Adelshoeve"'));
+  assert.equal(live.names.get('snob'), 'Adelshoeve');
+});
