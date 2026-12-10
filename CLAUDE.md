@@ -5,9 +5,11 @@ TribalWars scripts. Three of them live here:
 - **timetool2** — attack-timing aid (NL), a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
   decision and the rationale.** Most of this file is the operational how-to for it.
-- **Noble Package Planner** (in design, `.net` classic worlds) — plans market transports
-  so academy villages can store noble resource packages. Spec:
-  **`DESIGN-package-planner.md`**. Same layering rules as below (adapter / pure core / ui).
+- **Noble Package Planner** (approved 2026-12-10 as of `503cce9`, `.net` classic worlds) —
+  plans market transports so academy villages can store noble resource packages. Spec:
+  **`DESIGN-package-planner.md`** (§0: approval and the split). Same layering rules as
+  below (adapter / pure core / ui). Its source tree also builds two more scripts: the
+  **Build Resource Planner** and the **Warehouse Balancer** (not submitted yet).
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
   villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,
@@ -29,8 +31,9 @@ out of scope, permanently.
 
 ```bash
 npm install                       # once
-npm run build                     # bundle both scripts: dist/timetool2.js (renderer: modern)
-                                  #   + dist/package-planner.js
+npm run build                     # bundle every script: dist/timetool2.js (renderer: modern),
+                                  #   dist/package-planner.js, build-planner.js,
+                                  #   warehouse-balancer.js, troop-overview.js
 npm run build -- --renderer=native   # or minimal — swap timetool2's look (DESIGN.md §7);
                                      # the planner has no renderer (native look only)
 npm run watch                     # rebuild both on change
@@ -66,9 +69,12 @@ src/
     tw-adapter.js  twAdapter(w, {label, queue}): register/storage/market/fetchText/
                    showDialog/toast. NOT pure: touches TW only through the `w` and queue
                    each script's adapter/tw.js hands in (the cast stays there)
-  package-planner/ the Noble Package Planner (entry -> dist/package-planner.js)
-    bootstrap.js   entry: register, popup, preconditions; Calculate: overviews -> solve
-                   (after a paint) -> cards
+  package-planner/ three scripts, one entry each (DESIGN-package-planner.md §0):
+    bootstrap.js   Noble Package Planner -> dist/package-planner.js (the approved one)
+    bootstrap-build.js / bootstrap-balance.js  -> dist/build-planner.js / warehouse-balancer.js
+    app.js         what they share: register, popup, preconditions, the three overviews;
+                   each entry passes its own plan (solve after a paint) and view. An entry
+                   imports only its own mode: bundle-audit.test.js checks each file
     adapter/tw.js  the planner's ONLY TW-globals/DOM/endpoint module (own `w` cast):
                    env, throttled fetchText, overview/config URLs, Dialog.show($(host))
     core/          PURE: parse-prod / parse-buildings / world-config parsers, overview.js
@@ -84,8 +90,14 @@ src/
                    build-solver (lowest covered time first, on solver.js's FlowNetwork)
                    Balance mode (§11): balance-model (overviews -> villages + production),
                    balance-solver (no warehouse full before the next run; one min-cost flow)
-    ui/popup.js    layout B; Dialog shown once, renders swap the host's children
-    ui/settings-panel.js  collapsed settings line + edit table; saves on every change
+    core/strings-<mode>.js  each script's own labels (i18n.js holds the shared ones)
+    ui/popup.js    layout B; Dialog shown once, renders swap the host's children; one plan
+                   button; the summary and card text come from ui/view-<mode>.js
+    ui/settings-panel.js  two-column form of the script's settings (settings.js formRows):
+                   what to plan | what stays home; header + input each, one column on
+                   mobile; a ⚙ Settings bar folds it (remembered; folded = one line);
+                   TW's own tooltips explain, placeholders show defaults;
+                   saves on every change. Buffer (2%) and production are not settings
   troop-overview/  the Troop Overview (entry -> dist/troop-overview.js)
     adapter/tw.js  own `w` cast + queue; troop overview URLs, info/village links
     core/parse-units.js  units_table: units from header images, complete = 5 rows per

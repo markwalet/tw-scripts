@@ -40,7 +40,11 @@ export function parseIncoming(html) {
   const warnings = [];
   const pages = pageNumbers(root);
   const table = find(root, is({ tag: 'table', id: 'trades_table' }));
-  if (!table) return { transports, pages, warnings };
+  if (!table) return { transports, pages, warnings, total: null };
+  // The header row's number cell: how many transports there are (enc1: 237 over 10 pages).
+  const head = find(table, is({ tag: 'tr' }));
+  const count = head ? findAll(head, (e) => e.tag === 'th').map((th) => textOf(th).trim()).find((x) => /^\d+$/.test(x)) : undefined;
+  const total = count ? +count : null;
 
   const villageLink = (/** @type {El} */ e) => e.tag === 'a' && VILLAGE_LINK.test(e.attrs.href || '');
   const rows = findAll(table, (el) => el.tag === 'tr' && !!find(el, villageLink));
@@ -65,7 +69,7 @@ export function parseIncoming(html) {
     transports.push({ key: transportKey(tr, to, res), to, res, seconds });
   }
   if (skipped) warnings.push(`trader: ${skipped} of ${rows.length} rows skipped (amount not readable)`);
-  return { transports, pages, warnings };
+  return { transports, pages, warnings, total, rows: rows.length };
 }
 
 /**
@@ -73,13 +77,17 @@ export function parseIncoming(html) {
  * list links pages, reads those too. The first answer always counts: when TW ignored
  * page=-1 it is the current page, which the nav shows unlinked. Rows seen on more than one
  * page (TW honoured page=-1 and still links the pages) count once, by transport key.
+ * The pages are skipped when the answer is the whole list: "all" is current (page 0 is a
+ * link, so no numbered page is) and it holds as many rows as the header counts (enc1
+ * 2026-12-10: 237 rows, 10 linked pages read again for nothing).
  * The caller's fetchPage goes through the throttled queue.
  * @param {{ fetchPage: (page: number) => Promise<string> }} opts
  */
 export async function loadIncoming({ fetchPage }) {
   const first = parseIncoming(await fetchPage(-1));
   const parsed = [first];
-  for (const p of first.pages) parsed.push(parseIncoming(await fetchPage(p)));
+  const whole = first.pages.includes(0) && first.total != null && (first.rows ?? 0) >= first.total;
+  if (!whole) for (const p of first.pages) parsed.push(parseIncoming(await fetchPage(p)));
   /** @type {Map<number, Res>} */
   const byId = new Map();
   /** @type {Map<number, number>} village id -> seconds until the last of it arrives */

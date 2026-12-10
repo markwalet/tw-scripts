@@ -84,6 +84,20 @@ export function twAdapter(w, { label, queue }) {
     toast(/** @type {string} */ msg) {
       if (w.UI && typeof w.UI.SuccessMessage === 'function') w.UI.SuccessMessage(msg, 1500);
     },
+    /**
+     * TW's own tooltips for the `title`s under `root` that have none yet (UI.ToolTip, as the
+     * game does for its own page; "Header :: text" shows a bold header). It takes the title
+     * over (removes the attribute), so a later call skips what it already did. TW leaves it
+     * out on mobile; without it the browser's title shows. @param {HTMLElement} root
+     */
+    tooltips(/** @type {HTMLElement} */ root) {
+      if (!w.UI || typeof w.UI.ToolTip !== 'function' || !w.jQuery) return;
+      try {
+        w.UI.ToolTip(w.jQuery(root).find('[title]'));
+      } catch (err) {
+        console.warn(`${label} tooltips:`, err);
+      }
+    },
     /** `/game.php?…&screen=` (with the current village), the base of every game URL. */
     linkBase: () => String(gd().link_base_pure ?? '/game.php?screen='),
     /** Both are set on a premium account (verified on enc1): prefer the feature flag. */

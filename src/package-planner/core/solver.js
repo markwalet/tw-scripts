@@ -69,14 +69,25 @@ export const DEFAULTS = Object.freeze({
   /** A target's transports are left out when together no more than its own production in
    *  this many seconds (rounding noise, see withoutNoise). 0 = keep every transport. */
   noiseSeconds: 60,
-  /** Prune: each source only ships to its K nearest academies… */
+  /** Prune: every pair within the travel cap is kept while there are at most this many;
+   *  beyond, each source ships to its K nearest academies, K as wide as this allows… */
+  pairBudget: 25000,
+  /** …and never below this. A fixed K = 20 cut a dense real account (211 academies among
+   *  236 villages, wood spread thin) from 85 packages to 26. */
   nearestAcademies: 20,
-  /** …unless sources × academies is at most this: then every pair is kept. On an account
-   *  where nearly every village has an academy, K = 20 lost 14 of 72 packages. */
-  allPairsUpTo: 10000,
+  /** Combined-loads refill (see optimise) only when sources × academies is at most this. */
+  refillPairsUpTo: 10000,
   /** Greedy keeps a package costing up to this much more than the next-best estimate
    *  (saves re-evaluating stale estimates; 0 = strict cheapest-first). */
   greedyTolerance: 0.3,
+  /** …but only within this many Dijkstra steps per network (~1 s); after that every package
+   *  that fits is kept. Picking cheapest-first sets the order, not the count: on a real
+   *  247-village account (2026-12-10, 119 packages within 0:30) the greedy spent 95% of its
+   *  6.6 s routing packages it then undid as not the cheapest; with this, 2.8 s and the same
+   *  119 packages. Accounts that stay under it plan exactly as before. Not free: too small a
+   *  budget wastes resources on costly packages (the 236-village account at 0:30 needs ~4 M:
+   *  2 M still 85 packages, 1 M 80); 4 M kept the count on every real case measured. */
+  fillWork: 4e6,
   /** Local search: at most this many passes and this many tentative packages, and only
    *  on worlds with up to this many academies. */
   improveRounds: 3,
@@ -197,9 +208,10 @@ function solveOnce(/** @type {ReturnType<typeof candidates>} */ pairs, /** @type
 }
 
 /**
- * Candidate pairs under the user's max travel time: per source its K nearest academies
- * (all on small worlds), nearest first. Travel time grows with distance, so the K nearest
- * within a tighter cap are a prefix of each list.
+ * Candidate pairs under the user's max travel time: per source its K nearest academies,
+ * nearest first. K is as wide as `pairBudget` allows (every pair when they fit), at least
+ * `nearestAcademies`. Travel time grows with distance, so the K nearest within a tighter
+ * cap are a prefix of each list.
  */
 function candidates(/** @type {{ villages: Village[] }} */ world, /** @type {typeof DEFAULTS} */ o) {
   const villages = world.villages;
@@ -208,7 +220,6 @@ function candidates(/** @type {{ villages: Village[] }} */ world, /** @type {typ
   const senders = group.filter((v) => v.merchants - o.keepMerchants > 0);
   // From the sender GROUP, not from who has merchants left: the trips considered (and so
   // `reach`) stay the same on a rerun after a big send.
-  const K = group.length * academies.length <= o.allPairsUpTo ? Infinity : o.nearestAcademies;
   const nearOf = (/** @type {Village} */ v) => {
     /** @type {{ a: number, d: number, seconds: number }[]} */
     const list = [];
@@ -219,9 +230,24 @@ function candidates(/** @type {{ villages: Village[] }} */ world, /** @type {typ
       if (seconds <= o.maxTravelSeconds) list.push({ a, d, seconds });
     }
     list.sort((p, q) => p.d - q.d);
-    return list.slice(0, K);
+    return list;
   };
-  const lists = new Map(group.map((v) => [v, nearOf(v)]));
+  const within = group.map(nearOf);
+  const lengths = within.map((l) => l.length);
+  const pairsAt = (/** @type {number} */ k) => lengths.reduce((sum, n) => sum + Math.min(n, k), 0);
+  let K = Infinity;
+  if (pairsAt(Infinity) > o.pairBudget) {
+    // The widest K within the budget (pairsAt grows with K).
+    let lo = o.nearestAcademies;
+    let hi = Math.max(lo, ...lengths);
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (pairsAt(mid) <= o.pairBudget) lo = mid;
+      else hi = mid - 1;
+    }
+    K = lo;
+  }
+  const lists = new Map(group.map((v, i) => [v, within[i].slice(0, K)]));
   const near = senders.map((v, s) => /** @type {any[]} */ (lists.get(v)).map((e) => ({ s, ...e })));
   /** Per academy: the longest trip any sender-group village could make there (merchants or not). */
   const reach = new Array(academies.length).fill(0);
@@ -380,19 +406,21 @@ function optimise(model, penalty) {
         else second = Math.min(second, key[a]);
       }
       if (best < 0) return;
+      // Past the work budget: no longer cheapest-first, any package that fits is kept.
+      const tol = () => (net.work > o.fillWork ? Infinity : o.greedyTolerance);
       if (seen[best] < epoch) {
         seen[best] = epoch;
         const lb = lowerBound(best);
         if (lb === Infinity) { alive[best] = false; continue; }
         if (lb > key[best]) key[best] = lb;
-        if (lb > second * (1 + o.greedyTolerance)) continue;
+        if (lb > second * (1 + tol())) continue;
       }
       const cp = net.checkpoint();
       const before = net.totalCost;
       const ok = step(best, +1);
       attempts++;
       const cost = net.totalCost - before;
-      if (ok && cost <= second * (1 + o.greedyTolerance)) {
+      if (ok && cost <= second * (1 + tol())) {
         net.commit();
         epoch++;
         key[best] = cost;
@@ -578,7 +606,7 @@ function optimise(model, penalty) {
   const avail = senders.map((v) => v.merchants - o.keepMerchants);
   let read = readBack();
   let next = read;
-  budget = senders.length * academies.length <= o.allPairsUpTo ? Infinity : 0;
+  budget = senders.length * academies.length <= o.refillPairsUpTo ? Infinity : 0;
   while (budget && attempt(() => {
     senders.forEach((_, s) => net.setCap(merchantArcs[s], avail[s] + net.flow(merchantArcs[s]) - read.used[s]));
     net.resolve();

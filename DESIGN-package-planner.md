@@ -17,6 +17,41 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 
 ---
 
+## 0. Approval and the three scripts (2026-12-10)
+
+- **Approved**: the Noble Package Planner as built from commit `503cce9` (2026-11-03,
+  package mode only). Since then: build mode (§10), balance mode (§11), production until
+  the last own arrival, the solver's pair budget (§5: the approved build's fixed 20
+  nearest academies cut a dense 236-village account from 85 packages to 26 at 0:30) and
+  the 0:15 default travel limit.
+- **Three scripts from one source tree**, each its own entry, bundle and approval:
+  | Script | Entry | Built file | Settings key |
+  |---|---|---|---|
+  | Noble Package Planner | `bootstrap.js` | `dist/package-planner.js` | `<world>pp_settings` (as approved) |
+  | Build Resource Planner (§10) | `bootstrap-build.js` | `dist/build-planner.js` | `<world>pp_build_settings` |
+  | Warehouse Balancer (§11) | `bootstrap-balance.js` | `dist/warehouse-balancer.js` | `<world>pp_balance_settings` |
+  Why: the approved planner's update stays small and is reviewed on its own; build and
+  balance mode were never reviewed and get their own review; each popup has one button and
+  settings that fit. `app.js` holds what they share (register, popup, preconditions, the
+  three overviews); each entry adds its own plan, solver, view (`ui/view-<mode>.js`) and
+  labels (`core/strings-<mode>.js`), so each file holds only its own mode
+  (`bundle-audit.test.js` checks it). Only the Noble Package Planner refuses coin worlds.
+- **Work budget** (§5, `fillWork`, 2026-12-10): the greedy picks cheapest-first only
+  within 4 M search steps per network (~1 s), then keeps every package that fits. On the
+  247-village account at 0:30 it spent 95% of 6.6 s on packages it routed and undid as not
+  the cheapest; with the budget 2.8 s, same 119 packages. A smaller budget loses packages
+  (236 villages at 0:30: 1 M 80 of 85), 4 M kept the count on all six real cases measured.
+  The rest of the time is packages that turn out impossible (open).
+- **Settings simplified** (§6): the warehouse buffer (2%) and counting production until
+  arrival (on) are no longer settings; old stored values are dropped. The settings are a
+  form, always open, in two columns: what to plan (Max travel time, Villages: sender →
+  receiver group, Nobles to plan for) and what stays home (Reserve resources: wood/clay/iron,
+  then Reserve merchants). Each setting a header with its input under it, the explanation in its
+  tooltip (TW's own, `UI.ToolTip`), a default as the input's placeholder (0:15, "no
+  limit"); one column on mobile. A *⚙ Settings* bar unfolds it (folded at first, remembered per script);
+  folded, the bar shows the settings in one line (`max 0:15 · All → All · reserve 0/0/0 ·
+  0 merchants`).
+
 ## 1. User flow
 
 1. Run from the quickbar — **any page**. A native TW popup (`Dialog.show`) opens.
@@ -34,9 +69,10 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 
 **Popup layout** (picked from the prototype, variant B; the prototype was removed in #13):
 - ~560 px wide on desktop, full width on mobile.
-- Settings collapsed into one line (`⚙ Max 3:00 · reserve 0/0/0 · keep 0 merchants · All → All`)
-  with an *edit* link that unfolds the settings table; full-width plan buttons (one per
-  mode since build mode, §10).
+- The intro under the title, then the settings: a two-column form, always open, only the
+  script's own settings (§6, §0; one column on mobile; the old collapsed line with *edit*
+  is gone). One full-width plan button (one per mode in one
+  popup from §10 until the split, §0).
 - **Total resources** (2026-11-22): `Total in your villages:` wood/clay/iron, on the opening
   screen (one read of the Production overview when the popup opens, group 0; shown only
   while no plan was asked for, a failed read shows nothing) and in every plan's summary.
@@ -287,13 +323,26 @@ closed). Details that were measured:
   only on worlds with ≤ 40 academies. It brings tiny worlds to the brute-force optimum
   and adds up to +9% packages on small merchant-scarce worlds. On 500/120 it gained
   nothing and cost ~1 s, so it's off there.
-- Pruning: each source ships to its K = 20 nearest academies (within max travel). K = 12
-  lost up to 1% packages on half-full 500/120 worlds; "K per source ∪ M per academy" lost
-  more, so it was dropped. **Not on small worlds** (#5): when sources × academies ≤ 10,000,
-  every pair is kept. The user's real account (63 of 65 villages have an academy, most
-  holding nearly one package) got 58 packages with K = 20 and 72 with every pair (whole-load
-  bound 73), in ~90 ms. Fixture: `test/package-planner/fixtures/academy-heavy.js`. Large
-  academy-heavy accounts still prune at K = 20; that gap is unmeasured.
+- Pruning: **a budget of 25,000 pairs** (2026-12-08). Every source–academy pair within the
+  max travel time is kept while they fit; beyond, each source ships to its K nearest
+  academies, K the widest that fits the budget (never below 20). K = 12 lost up to 1%
+  packages on half-full 500/120 worlds; "K per source ∪ M per academy" lost more, so it was
+  dropped. The first rule was a fixed K = 20 above 10,000 sources × academies (#5: the
+  user's first account, 63 of 65 villages with an academy, got 58 packages with K = 20 and
+  72 with every pair; fixture `academy-heavy.js`). It failed on the user's second account
+  (236 villages, 211 academies, most warehouses 400k; fixture `academy-dense.js`): wood is
+  its scarce resource (enough for 126 packages) and spread thin (median village ~2k wood,
+  46 merchants), so one package draws wood from many villages. K = 20 planned **26
+  packages** (the greedy ran out of reachable wood, in 377 of 421 failed tries); every pair
+  115 (no cap, last arrival 1:30, 3 s), **85 within 0:30** (23,440 pairs, 1.2 s) or 44
+  within 0:15 (11,169 pairs, 0.7 s); K = 40 /
+  80 / 120 gave 34 / 66 / 90. Two other rules were tried and dropped: per academy its
+  nearest sources until they hold P packages of each resource (P = 16: 46) and leaving out
+  academies without room (170 of the 211 have 400k: no change). Bench, budget 25,000 vs K =
+  20: same packages everywhere (±1); 500/120 half-full 0.54–0.65 → 0.66–1.06 s, nearly
+  empty / few merchants 1.2–1.7 → 2.2–2.9 s (those were already the slow ones), production
+  3h and 800/200 +0.05–0.15 s; synthetic resources are spread evenly, so pruning never cost
+  them anything. Build and balance mode still use a fixed K above 10,000 pairs.
 - **Combined loads** (#15). The flow counts a merchant per 1000 of *one* resource; a
   merchant really carries 1000 of any mix. Each academy's overshoot is trimmed off one
   transport when one carries enough of every resource (so its partial loads share
@@ -304,7 +353,8 @@ closed). Details that were measured:
   resources), so it only matters when a package is just short. Measured: +6 packages over
   660 merchant-scarce worlds of 10–100 villages (never fewer), tiny worlds still equal the
   brute force; on 500/120 and 800/200 it gained nothing in 24 cases and cost up to +1.1 s
-  on scarce ones, so the refill runs only when sources × academies ≤ 10,000 (as pruning).
+  on scarce ones, so the refill runs only when sources × academies ≤ 10,000
+  (`refillPairsUpTo`; it was pruning's threshold too until the pair budget).
   Bench before → after: 500/120 scarce 0.95–1.72 s → 0.94–1.68 s, typical 14–656 ms →
   13–635 ms (noise), 0.1–0.3% fewer merchants. Real account: 71 packages either way, 1025 →
   1022 merchants, ~90 → ~110 ms. Finer units (100s) were not tried: ~10× the flow.
@@ -365,16 +415,22 @@ ignores merchants and distance, so the gap there isn't a solver gap: the LP boun
 
 ## 6. Settings (per world, localStorage, in-popup UI — Library requirement)
 
-| Setting | Default |
-|---|---|
-| Max travel time | none |
-| Reserve per resource (wood/clay/iron) | 0 |
-| Merchants to keep home | 0 |
-| Sender group | all |
-| Receiver group | all |
-| Collect for X new nobles | empty = as many packages as possible |
-| Warehouse buffer | 2% (on top of the production margin) |
-| Count production until arrival | on (§5; the collapsed line says "target production not counted" when off) |
+Rows per script, top to bottom (`core/settings.js` `formRows`):
+
+| Setting | Default | Scripts |
+|---|---|---|
+| Building time to cover / Next run in | 1:00 / 8:00 (`targetSeconds`, required) | build / balance |
+| Max travel time | empty: packages 0:15 (2026-12-08; was none), building its target (§10), balance none | all |
+| Reserve per resource (wood/clay/iron) | 0 | all |
+| Merchants to keep home | 0 | all |
+| Sender group | all | all |
+| Receiver group | all | all |
+| Collect for X new nobles | empty = as many packages as possible | packages |
+
+**Not settings** (2026-12-10, §0): the warehouse buffer is always 2% (`BUFFER_PCT`: room
+kept free on top of the production margin, so what arrives fits) and production until
+arrival is always counted (§5). Turning it off only helped when another script spends
+the target's resources; nobody needs either.
 
 Export/import and schema migration follow timetool2's `settings.js`.
 
@@ -618,8 +674,10 @@ target), `core/build-model.js` (overviews + AM pages → solver input), `core/bu
   Smoke scenario `build-mode` in `send.smoke.mjs`.
 - **Travel cap** (2026-11-22): without a max travel time set, build mode caps trips at its
   target (a step is due within that time; a later delivery leaves the village waiting).
-  The collapsed line shows it (`Build 1:00 · Max 1:00 · …`); a set max travel time wins;
-  package mode keeps no limit.
+  The collapsed line shows it (`Build 1:00 · Max 1:00 · …`); a set max travel time wins.
+  Package mode had no limit; since 2026-12-08 it caps at 0:15 when none is set (§6, the
+  player's choice): on the user's 236-village account 44 packages within 0:15, 85 within
+  0:30, 115 at 1:30 (§5 pruning). The player sets a longer time for more.
 - **Why below the target** (2026-11-22): one summary line per reason, e.g. `6 villages
   below 1:00: template finished`. Reasons, most actionable first: not enough resources or
   merchants within the travel time (the next step can't be routed), the next step doesn't
@@ -720,22 +778,54 @@ and checks the shipped text on every `npm test`:
   calls), strict mode, one IIFE, no module syntax, parses as a classic script, not minified.
 Result on #13: all pass. Click lock 200 ms + one request per click: `send.smoke.mjs`.
 
-## Script Library / forum submission (draft)
+## Script Library / forum submission
+
+Approved: the version from `503cce9` (§0). The update to submit (`dist/package-planner.js`):
 
 > **Noble Package Planner** (classic worlds, premium account)
 > Plans market transports between your own villages so your academy villages can store as
 > many complete noble packages as possible — account-wide, not village by village. Open it
-> from the quickbar on any page, press *Calculate plan*, and you get one card per academy
-> village: how many packages it can store after arrival, what comes from where, and when
-> the last merchants arrive. Each card has one button that sends TW's own *Request
+> from the quickbar on any page, press *Plan noble packages*, and you get one card per
+> academy village: how many packages it can store after arrival, what comes from where, and
+> when the last merchants arrive. Each card has one button that sends TW's own *Request
 > resources* for that village (fallback: one transport per click). Storing the packages
 > stays manual (Academy › Store).
 > **Rules**: one click = one action; buttons lock 200 ms after each click; nothing is sent,
 > stored, minted or trained automatically. It only reads your premium overviews, the
 > world config and (with a noble target) one academy page — all from TribalWars, at most
-> 5 requests per second. No external calls. Settings (travel limit, reserve, merchants to
-> keep home, warehouse buffer, sender/receiver group, noble target) are saved per world.
+> 5 requests per second. No external calls. Settings (travel limit, default 0:15; reserve;
+> merchants to keep home; sender/receiver group; noble target) are saved per world.
 > Source: readable, not minified.
+>
+> **Changes since the approved version**
+> - More packages on accounts with many academy villages: each village now considers every
+>   academy within the travel limit (up to 25,000 pairs) instead of only its 20 nearest.
+> - Max travel time defaults to 0:15 (was no limit); a longer time gives more packages.
+> - Faster on large accounts: after about a second of fine-tuning which package is cheapest,
+>   the planner keeps every package that fits (a 247-village account: 6.6 s to 2.8 s, same
+>   number of packages).
+> - An academy's own production counts until its last transport arrives, so it needs less.
+> - No card for a village only a few units short: its own production completes it.
+> - Incoming transports are read correctly when the game shows the amounts in a nested
+>   element (two amounts were read as one).
+> - Holding Enter keeps going after one game error; two in a row still stop everything.
+> - Faster reading with many transports on the way: when the game's "all" page already
+>   lists every transport, the linked pages are no longer read again (237 transports: 10
+>   fewer requests).
+> - No green "resources were shipped" box after each Request: the card shows ✓ Sent.
+> - Dutch: on tribalwars.nl the planner speaks Dutch (picked from the game's market);
+>   everywhere else English, which is also the fallback for any missing label.
+> - A short tip above the cards: hold Enter to send them one by one (desktop only).
+> - The opening screen shows your total resources and estimated production per hour.
+> - Simpler settings: the warehouse buffer (now always 2%) and the production switch (now
+>   always on) are gone; the rest is a two-column form with the game's own tooltips, which
+>   folds into one line (remembered).
+> - The debug output left in the parsers is removed.
+> Unchanged: one click = one request, nothing automatic, read-only GETs plus the market
+> requests you click, at most 5 requests per second, no external calls.
+
+The Build Resource Planner and the Warehouse Balancer are submitted separately, each with
+its own banner (`build.mjs`) as the reviewer text.
 
 ScriptAPI author: `markwalet`, `scripts@tw-tracker.net` (`AUTHOR` in
 `src/package-planner/bootstrap.js`).

@@ -34,10 +34,10 @@ It is a transport aid, not a bot.
 
 1. Build `dist/package-planner.js` (see below) and add it to your quickbar, or paste it
    into the browser console on a TribalWars page.
-2. Run it on any page. A popup opens.
-3. Adjust the settings if you want, then click **Calculate**. The popup shows how many
-   packages you can store after everything arrives, and one card per academy village.
-4. Click each card's **Send** button (or hold Enter). A card the game refuses shows the
+2. Run it on any page. A popup opens with the settings at the top.
+3. Adjust the settings if you want, then click **Plan noble packages**. The popup shows how
+   many packages you can store after everything arrives, and one card per academy village.
+4. Click each card's **Request** button (or hold Enter). A card the game refuses shows the
    game's message and offers to send village by village instead. If a captcha or error
    stops everything, refresh, solve it and run the planner again: transports already on
    the way are counted.
@@ -49,13 +49,24 @@ Saved per world in your browser.
 
 | Setting | Default |
 |---|---|
-| Max travel time | none |
+| Max travel time | 0:15 (a longer time gives more packages, arriving later) |
 | Reserve per resource (wood/clay/iron) | 0 |
 | Merchants to keep home | 0 |
 | Sender group / receiver group | all |
 | Collect for X new nobles | empty: as many packages as possible |
-| Warehouse buffer | 2% |
-| Count production until arrival | on |
+
+Always counted, not settings: each academy's own production until its last transport
+arrives, and 2% of its warehouse kept free so everything that arrives fits.
+
+## Build Resource Planner and Warehouse Balancer (not submitted yet)
+
+Two more scripts from the same source, with the same rules (one click = one action,
+read-only, no external calls) and their own settings:
+
+- **Build Resource Planner** (`dist/build-planner.js`): resources for the next hour
+  (setting) of building in every village the Account Manager develops.
+- **Warehouse Balancer** (`dist/warehouse-balancer.js`): moves surplus out of villages
+  whose warehouse fills up before your next run (setting, default 8:00).
 
 ## Development
 
@@ -63,7 +74,7 @@ Node 24, ESM. esbuild is the only dependency.
 
 ```bash
 npm install
-npm run build                              # dist/package-planner.js and dist/timetool2.js
+npm run build                              # dist/: the three planners, timetool2, troop overview
 npm run watch                              # rebuild on change
 npm test                                   # unit tests
 node test/package-planner/send.smoke.mjs   # headless-Chrome send smoke test (after build)

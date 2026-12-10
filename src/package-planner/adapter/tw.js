@@ -17,7 +17,7 @@ import { twAdapter } from '../../shared/tw-adapter.js';
 const queue = (w.__nppQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
 
 const base = twAdapter(w, { label: '[Noble Package Planner]', queue });
-export const { register, storage, market, fetchText, showDialog, isMobile, toast } = base;
+export const { register, storage, market, fetchText, showDialog, isMobile, tooltips } = base;
 const gd = base.gd;
 
 /** Facts about the session the planner needs. */

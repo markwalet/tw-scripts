@@ -7,6 +7,7 @@ import { bruteForce, planModelCost } from './fixtures/brute-force.js';
 import { balancerFailures } from './fixtures/balancer-failures.js';
 import { academyHeavy } from './fixtures/academy-heavy.js';
 import { academyHeavyProduction } from './fixtures/academy-heavy-production.js';
+import { academyDense } from './fixtures/academy-dense.js';
 
 /** Shorthand village: id, coords, resources, merchants; full 400k warehouse. */
 const village = (id, x, y, res, merchants = 100, extra = {}) => ({
@@ -410,6 +411,25 @@ test('most packages first, then the earliest last arrival: a tighter travel cap 
   const plan = solveValid(world, options);
   assert.ok(plan.packages >= 72, `${plan.packages} packages`);
   assert.ok(plan.longestSeconds <= 20 * 60, `last arrival ${plan.longestSeconds} s`);
+});
+
+test('dense real account: wood spread thin still reaches the academies (pair budget, not 20 nearest)', () => {
+  // 236 villages, 211 academies: 20 nearest academies per source planned 26 packages.
+  const { world, options } = academyDense;
+  const plan = solveValid(world, { ...options, countProduction: true, maxTravelSeconds: 30 * 60 });
+  assert.ok(plan.packages >= 80, `${plan.packages} packages`);
+  assert.ok(plan.longestSeconds <= 30 * 60, `last arrival ${plan.longestSeconds} s`);
+});
+
+test('work budget: past it every package that fits is kept; the count stays, the plan stays valid', () => {
+  // The real account needs ~4 M steps at 0:30. Half of that still finds every package
+  // (measured: 2 M 85, 1 M 80, 0.5 M 75 of 85): the default 4 M keeps that margin.
+  const { world, options } = academyDense;
+  const o = { ...options, countProduction: true, maxTravelSeconds: 30 * 60, capFactors: [], capTighten: 0 };
+  const picky = solveValid(world, { ...o, fillWork: Infinity });
+  const budget = solveValid(world, { ...o, fillWork: 2e6 });
+  assert.ok(budget.packages >= picky.packages - 1, `${budget.packages} vs ${picky.packages} packages`);
+  assert.ok(budget.longestSeconds <= 30 * 60);
 });
 
 for (const [name, { world, options, expected }] of Object.entries(balancerFailures)) {

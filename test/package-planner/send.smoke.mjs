@@ -1,4 +1,5 @@
-// Headless smoke test of sending (#6): runs the BUILT dist/package-planner.js in Chrome
+// Headless smoke test of sending (#6): runs the BUILT planners (dist/package-planner.js;
+// dist/build-planner.js and dist/warehouse-balancer.js for their scenarios) in Chrome
 // with stubbed TW globals (TribalWars.post records calls and never touches a server) on
 // overview fixtures with several targets, then clicks through the popup.
 //   npm run build && node test/package-planner/send.smoke.mjs
@@ -28,7 +29,8 @@ import { clusterFixtures } from './fixtures/clusters.js';
 import { academyPage } from './fixtures/academy.js';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const bundle = readFileSync(new URL('../../dist/package-planner.js', import.meta.url), 'utf8');
+/** One built file per script (2026-12-10: the planner's three modes became three scripts). */
+const bundles = Object.fromEntries(['package-planner', 'build-planner', 'warehouse-balancer'].map((f) => [f, readFileSync(new URL(`../../dist/${f}.js`, import.meta.url), 'utf8')]));
 const fx = { ...clusterFixtures(4), academy: academyPage(2, 3), ...amFixtures() };
 
 /** Build mode (§10): the Account Manager list (X04 villages, short of iron, Active on "Classic"; 101 paused), one template, the building config. */
@@ -49,11 +51,22 @@ function stubs(fx, scenario) {
   window.__gets = [];
   const mobile = scenario.name === 'mobile-sitter';
   localStorage.clear();
-  if (scenario.nobles) localStorage.setItem('en1pp_settings', JSON.stringify({ version: 1, nobles: scenario.nobles }));
-  if (scenario.settings) localStorage.setItem('en1pp_settings', JSON.stringify({ version: 1, ...scenario.settings }));
+  // Each script its own settings key: en1pp_settings, en1pp_build_settings, en1pp_balance_settings.
+  const key = scenario.script ? `en1pp_${scenario.script}_settings` : 'en1pp_settings';
+  if (scenario.nobles) localStorage.setItem(key, JSON.stringify({ version: 1, nobles: scenario.nobles }));
+  if (scenario.settings) localStorage.setItem(key, JSON.stringify({ version: 1, ...scenario.settings }));
+  // No mine levels -> no production counted at the targets (no longer a setting): the stock
+  // scenarios below are derived from a plan without it.
+  if (scenario.noMines) fx.buildings = fx.buildings.replace(/\bb_(wood|stone|iron)\b/g, 'x_$1');
   window.game_data = { world: 'en1', market: 'en', device: mobile ? 'mobile' : 'desktop', majorVersion: '9', link_base_pure: '/game.php?village=101&screen=',
     player: { id: 1, sitter: mobile ? '7' : '0' }, features: { Premium: { active: true } } };
   window.UI = { SuccessMessage() {}, ErrorMessage() {} };
+  if (scenario.name === 'hold-enter') {
+    // TW's own tooltips: UI.ToolTip takes the titles over (as its jQuery plugin does).
+    window.__tips = [];
+    window.jQuery = (n) => ({ find: (sel) => [...n.querySelectorAll(sel)] });
+    window.UI.ToolTip = (els) => { for (const e of els) { window.__tips.push(e.getAttribute('title')); e.removeAttribute('title'); } };
+  }
   if (scenario.name === 'groups') {
     localStorage.setItem('en1pp_settings', JSON.stringify({ version: 1, senderGroup: 5, receiverGroup: 6 }));
     fx.prod = `<div class="vis_item">Groups: <strong class="group-menu-item" data-group-id="0">&gt;all&lt;</strong>
@@ -173,7 +186,7 @@ async function driver(scenario) {
     }
     if (scenario.configFails) {
       await until(() => $$('.pp-error').length);
-      check('config fetch failed: error shown with the three plan buttons', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 3);
+      check('config fetch failed: error shown with the plan button', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 1);
       $$('.pp-calc button')[0].click();
       await until(() => $$('.pp-card').length);
       check('Calculate retries the start and plans', $$('.pp-card').length >= 3 && window.__gets.filter((u) => u.includes('get_config')).length === 3, window.__gets);
@@ -188,9 +201,34 @@ async function driver(scenario) {
       check('script run twice: still ≤ 5 requests/s (one queue for both runs)', gaps.length >= 6 && gaps.every((g) => g >= 190), gaps.map(Math.round));
       throw 'done';
     }
-    $$(scenario.name === 'build-mode' ? '.pp-calc-build' : scenario.name === 'balance-mode' ? '.pp-calc-balance' : '.pp-calc-packages')[0].click();
+    check('one plan button, the script\'s own', $$('.pp-calc button').length === 1 && $$(`.pp-calc-${scenario.script ?? 'packages'}`).length === 1, $$('.pp-calc button').map((b) => b.className));
+    // The settings start folded (2026-12-10): open them where a check reads the form.
+    if (['hold-enter', 'settings-focus', 'groups', 'build-mode', 'balance-mode'].includes(scenario.name)) {
+      check('settings folded at first, the bar shows them in one line', $$('.pp-form')[0].offsetParent === null && /max \d+:\d\d|no travel limit/.test($$('.pp-sethead')[0].textContent), $$('.pp-sethead')[0].textContent);
+      $$('.pp-sethead')[0].click();
+    }
+    if (!scenario.script && scenario.name === 'hold-enter') {
+      const labels = $$('.pp-form .pp-l').map((l) => l.textContent);
+      check('desktop: settings open without a click, the planner\'s rows only', labels.join('|') === 'Max travel time|Villages|Nobles to plan for|Reserve resources|Reserve merchants', labels);
+      const [plan, home] = $$('.pp-form .pp-col');
+      check('two columns: what to plan left, what stays home right', plan.getBoundingClientRect().right <= home.getBoundingClientRect().left && /Reserve/.test(home.textContent) && /Nobles/.test(plan.textContent));
+      check('settings explained in TW\'s own tooltips ("Header :: text"), each handed over once', window.__tips.filter((x) => / :: /.test(x)).length === 5
+        && window.__tips.includes('Reserve merchants :: Merchants that stay home in every village that sends'), window.__tips.filter((x) => / :: /.test(x)));
+      // The settings are not rebuilt by a render: their titles were handed over once (above).
+      const head = $$('.pp-sethead')[0];
+      head.click();
+      check('the settings bar folds the form; folded it shows the settings in one line, remembered', $$('.pp-form')[0].offsetParent === null
+        && head.textContent.includes('max 0:15 · All → All · reserve 0/0/0 · 0 merchants') && JSON.parse(localStorage.getItem('en1pp_settings')).formOpen === false, head.textContent);
+      head.click();
+      check('and unfolds it again (remembered)', $$('.pp-form')[0].offsetParent !== null && JSON.parse(localStorage.getItem('en1pp_settings')).formOpen === true);
+      check('the default travel time is the placeholder (0:15), the field empty', $$('.pp-form input')[0].placeholder === '0:15' && $$('.pp-form input')[0].value === '');
+      const form = $$('.pp-form')[0].getBoundingClientRect();
+      check('settings: nothing wider than the form', $$('.pp-form *').every((e) => e.getBoundingClientRect().right <= form.right + 0.5), $$('.pp-form *').filter((e) => e.getBoundingClientRect().right > form.right + 0.5).map((e) => e.tagName));
+    }
+    $$('.pp-calc button')[0].click();
     await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
+      check('desktop: the hold-Enter hint above the cards', /hold Enter/.test($$('.pp-hint')[0]?.textContent ?? ''));
       const cached = JSON.parse(localStorage.getItem('en1pp_config') || 'null');
       check('fetched config cached', cached && typeof cached.xml === 'string' && Math.abs(Date.now() - cached.at) < 60000, cached && cached.at);
     }
@@ -254,8 +292,7 @@ async function driver(scenario) {
       throw 'done';
     }
     if (scenario.name === 'settings-focus') {
-      $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const input = $$('.pp-settings input')[0];
+      const input = $$('.pp-form input')[0];
       input.focus();
       input.value = '1:3'; // typing, not committed (no change event yet)
       await sleep(300);
@@ -281,6 +318,9 @@ async function driver(scenario) {
       const rects = sendButtons().map((b) => b.getBoundingClientRect());
       check('send buttons on screen and tap-sized', rects.length >= 3 && rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.height >= 36), rects.map((r) => [r.left, r.right, r.height]));
       check('no auto-focus on mobile (tap, no Enter-hold)', !document.activeElement?.classList.contains('pp-send'));
+      check('mobile: no hold-Enter hint', !$$('.pp-hint').length);
+      const [plan, home] = $$('.pp-form .pp-col');
+      check('mobile: one column (what stays home under what to plan)', home.getBoundingClientRect().top >= plan.getBoundingClientRect().bottom);
       await sleep(300);
       sendButtons()[0].click();
       check('a tap sends one request', window.__posts.length === 1, window.__posts.length);
@@ -302,15 +342,14 @@ async function driver(scenario) {
       check('cards only for active AM villages', ids().length >= 1 && ids().every((id) => /^[1-4]04$/.test(id)), ids());
       const card = $$('.pp-card')[0];
       check('card: covered time before → after, and the steps it pays for', /Building covered: 0:00 → \d+:\d\d/.test(card.textContent) && card.textContent.includes('pays for Farm 22'), card.textContent);
-      check('collapsed line starts with the build target', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Build 1:00 · '), $$('.pp-chipline span')[0].textContent);
+      const first = $$('.pp-form .pp-l')[0];
+      check('settings: the building time comes first, 1:00 by default', first.textContent === 'Building time per village' && $$('.pp-form input')[0].value === '1:00', first.textContent);
       sendButtons()[0].click();
       await sleep(300);
       check('one Request per card, as in package mode', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
-      $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
-      check('settings: the target row is in the table (the mode is not: it is the plan buttons)', labels.some((l) => l.startsWith('Building time')) && !labels.some((l) => /mode|plan for/i.test(l)), labels);
-      check('the button used is highlighted and remembered', $$('.pp-calc-build')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-packages')[0].classList.contains('btn-confirm-yes')
-        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'build', localStorage.getItem('en1pp_settings'));
+      const labels = $$('.pp-form .pp-l').map((l) => l.textContent);
+      check('settings: no noble target', !labels.some((l) => /noble/i.test(l)), labels);
+      check('its own settings key, the planner\'s untouched', !!localStorage.getItem('en1pp_build_settings') && !localStorage.getItem('en1pp_settings'), Object.keys(localStorage));
       throw 'done';
     }
     if (scenario.name === 'balance-mode') {
@@ -321,15 +360,12 @@ async function driver(scenario) {
       check('summary shows total resources and production', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(summary) && /Production \(estimate\)/.test(summary), summary);
       const card = $$('.pp-card')[0];
       check('card: when the receiver is full after arrival', /(Full in \d+:\d\d|Never full) after arrival/.test(card.textContent), card.textContent);
-      check('collapsed line starts with the next run', $$('.pp-chipline span')[0].textContent.startsWith('⚙ Next run 2:00 · '), $$('.pp-chipline span')[0].textContent);
+      const first = $$('.pp-form .pp-l')[0];
+      check('settings: the next run comes first (as set: 2:00)', first.textContent === 'Next run in' && $$('.pp-form input')[0].value === '2:00', first.textContent);
       sendButtons()[0].click();
       await sleep(300);
       check('one Request per card, as in the other modes', window.__posts.length === 1 && window.__posts[0].params.ajaxaction === 'call' && String(window.__posts[0].params.village) === ids().at(-1), window.__posts.map((p) => p.params));
-      $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const labels = $$('.pp-settings td:first-child').map((td) => td.textContent);
-      check('settings: the next-run row is in the table', labels.some((l) => l.startsWith('Next run in')), labels);
-      check('the balance button is highlighted and remembered', $$('.pp-calc-balance')[0].classList.contains('btn-confirm-yes') && !$$('.pp-calc-build')[0].classList.contains('btn-confirm-yes')
-        && JSON.parse(localStorage.getItem('en1pp_settings')).mode === 'balance', localStorage.getItem('en1pp_settings'));
+      check('its own settings key', !!localStorage.getItem('en1pp_balance_settings') && !localStorage.getItem('en1pp_settings'), Object.keys(localStorage));
       throw 'done';
     }
     if (scenario.name === 'groups') {
@@ -341,10 +377,8 @@ async function driver(scenario) {
       check('group members read first (sender, then receiver group)', group(gets[0]) === '5' && group(gets[1]) === '6' && gets[0].includes('mode=prod'), gets);
       check('every later overview read is group 0 (TW left on "all")', gets.length >= 5 && gets.slice(2).every((u) => group(u) === '0'), gets);
       check('cards with groups set', ids().length >= 3, ids());
-      $$('.pp-link').find((a) => a.textContent === 'edit').click();
-      const opts = $$('.pp-settings select').filter((s) => s.options[0].text === 'All').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
+      const opts = $$('.pp-form select').filter((s) => s.options[0].text === 'All').map((s) => [...s.options].map((o) => o.text).join('|') + '=' + s.value);
       check('group dropdowns: All + the groups from the overview, stored choice selected', opts.join() === 'All|Senders|Academies=5,All|Senders|Academies=6', opts);
-      check('collapsed line names the groups', $$('.pp-chipline span')[0].textContent.endsWith('Senders → Academies'), $$('.pp-chipline span')[0].textContent);
       throw 'done';
     }
     if (scenario.stock) {
@@ -355,7 +389,6 @@ async function driver(scenario) {
       const card = (id) => $$(`.pp-card[data-village="${id}"]`)[0];
       const payload = (to) => window.__posts.find((p) => String(p.params.village) === to)?.data;
       check('card order of the fixture plan', ids().join() === '103,303,405,105,205,203,403', ids());
-      check('collapsed line says production is not counted', $$('.pp-chipline span')[0].textContent.endsWith(' · target production not counted'), $$('.pp-chipline span')[0].textContent);
       const rowOf = (key) => $$(`.pp-row[data-key="${key}"]`)[0];
       if (scenario.name === 'fallback-recheck') {
         await sendAll(4); // 103 303 405 ok; 105 refused by the game
@@ -520,30 +553,33 @@ const scenarios = [
   { name: 'config-cache' },
   { name: 'config-fails', configFails: 2 },
   { name: 'run-twice', twice: true },
-  { name: 'build-mode' },
+  { name: 'build-mode', script: 'build' },
   // Balance (§11): next run in 2:00, 8 cluster villages fill up before it.
-  { name: 'balance-mode', settings: { balanceSeconds: 7200 } },
+  { name: 'balance-mode', script: 'balance', settings: { targetSeconds: 7200 } },
   // #16: the real stock of 301 and 201 is below the overview (18,300 and 6,313 iron, not
   // 50,294 and 109,823). These stock scenarios are derived from one plan, so they plan
-  // without the targets' production (#18): the send checks don't move with the solver.
-  { name: 'precheck', settings: { countProduction: false }, stock: { 301: { res: [9e5, 9e5, 18300] }, 201: { res: [9e5, 9e5, 6313] } } },
+  // without the targets' production (#18; no mine levels since it stopped being a setting)
+  // and without a travel limit (the planner's 0:15 default came later): the send checks
+  // don't move with the solver.
+  { name: 'precheck', noMines: true, settings: { maxTravelSeconds: 360000 }, stock: { 301: { res: [9e5, 9e5, 18300] }, 201: { res: [9e5, 9e5, 6313] } } },
   // Fallback after a failure: 201's 500 iron left (reported) drops its row into 203.
-  { name: 'fallback-precheck', settings: { countProduction: false }, stock: { 201: { res: [9e5, 9e5, 6313] }, 202: { res: [9e5, 9e5, 500] } } },
+  { name: 'fallback-precheck', noMines: true, settings: { maxTravelSeconds: 360000 }, stock: { 201: { res: [9e5, 9e5, 6313] }, 202: { res: [9e5, 9e5, 500] } } },
   // #16: 204 really has 1,000 wood (overview 30,879): card 205 fails, evidence kept.
   // Review fixes #3 (popup): two game errors in a row stop everything; Recalculate waits
   // for the pending answer and a stop holds for the next plan too.
   { name: 'game-error-twice', failAt: [2, 3], kind: 'game' },
   { name: 'recalc-pending', slowAt: 1, slowKind: 'game', kind: 'captcha' },
   // Open fallback rows are rechecked on every answer; one request at a time holds for rows.
-  { name: 'fallback-recheck', settings: { countProduction: false }, refuse: ['105'], slowAt: 5, stock: { 201: { res: [9e5, 9e5, 23813] } } },
+  { name: 'fallback-recheck', noMines: true, settings: { maxTravelSeconds: 360000 }, refuse: ['105'], slowAt: 5, stock: { 201: { res: [9e5, 9e5, 23813] } } },
   // map_send answers carry no numbers: the sent amounts come off the source's last known numbers.
-  { name: 'map-send-left', settings: { countProduction: false }, refuse: ['205'], stock: { 301: { res: [9e5, 9e5, 23863] } } },
-  { name: 'failure-record', settings: { countProduction: false }, stock: { 204: { res: [1000, 9e5, 9e5] } } },
+  { name: 'map-send-left', noMines: true, settings: { maxTravelSeconds: 360000 }, refuse: ['205'], stock: { 301: { res: [9e5, 9e5, 23863] } } },
+  { name: 'failure-record', noMines: true, settings: { maxTravelSeconds: 360000 }, stock: { 204: { res: [1000, 9e5, 9e5] } } },
 ];
 const dir = mkdtempSync(join(tmpdir(), 'pp-smoke-'));
 let failed = 0;
 try {
   for (const s of scenarios) {
+    const bundle = bundles[{ build: 'build-planner', balance: 'warehouse-balancer' }[s.script] ?? 'package-planner'];
     const run = `<script>${bundle.replace(/<\/script/gi, '<\\/script')}</script>`;
     const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <script>(${stubs})(${JSON.stringify(fx).replace(/</g, '\\u003c')}, ${JSON.stringify(s)});</script>
