@@ -5,8 +5,6 @@ import {
   barFillPercent,
   isInGreenWindow,
   barViewModel,
-  parseSnipeTime,
-  msToDatetimeLocal,
   formatDuration,
   formatTabCountdown,
   parseSnipeParts,
@@ -14,7 +12,9 @@ import {
   formatDatePart,
   formatTimePart,
   msPart,
-  nudgeSegment,
+  formatClock,
+  plannerArrivalMs,
+  linkArrivalMs,
 } from '../src/core/time-math.js';
 
 test('sendTimeMs subtracts duration', () => {
@@ -47,52 +47,11 @@ test('barViewModel idle when no target', () => {
   assert.equal(vm.state, 'idle');
 });
 
-test('parseSnipeTime: time-only rolls to tomorrow if passed', () => {
-  const now = new Date(2026, 6, 24, 15, 0, 0).getTime(); // 24 Jul 2026 15:00:00
-  const got = parseSnipeTime('14:00:00', { nowMs: now });
-  const d = new Date(got);
-  assert.equal(d.getDate(), 25); // rolled to next day
-  assert.equal(d.getHours(), 14);
-});
-
-test('parseSnipeTime: keeps today when still upcoming, parses ms', () => {
-  const now = new Date(2026, 6, 24, 15, 0, 0).getTime();
-  const got = parseSnipeTime('15:50:29.838', { nowMs: now });
-  const d = new Date(got);
-  assert.equal(d.getDate(), 24);
-  assert.equal(d.getMilliseconds(), 838);
-});
-
-test('parseSnipeTime: TW-style colon ms separator', () => {
-  const now = new Date(2026, 6, 24, 15, 0, 0).getTime();
-  const got = parseSnipeTime('vandaag om 15:50:29:838', { nowMs: now });
-  assert.equal(new Date(got).getMilliseconds(), 838);
-});
-
-test('parseSnipeTime: full EU date (dd.mm.yyyy)', () => {
-  const got = parseSnipeTime('25.12.2026 08:30:00', { nowMs: 0 });
-  const d = new Date(got);
-  assert.equal(d.getFullYear(), 2026);
-  assert.equal(d.getMonth(), 11); // December
-  assert.equal(d.getDate(), 25);
-});
-
-test('parseSnipeTime: ISO date', () => {
-  const got = parseSnipeTime('2026-07-24T15:50:29.500', { nowMs: 0 });
-  const d = new Date(got);
-  assert.equal(d.getMonth(), 6);
-  assert.equal(d.getDate(), 24);
-  assert.equal(d.getMilliseconds(), 500);
-});
-
-test('parseSnipeTime: garbage → null', () => {
-  assert.equal(parseSnipeTime('not a time', { nowMs: 0 }), null);
-  assert.equal(parseSnipeTime('', { nowMs: 0 }), null);
-});
-
-test('msToDatetimeLocal round-trips local wall-clock fields', () => {
-  const ms = new Date(2026, 6, 24, 9, 5, 3).getTime();
-  assert.equal(msToDatetimeLocal(ms), '2026-07-24T09:05:03');
+test('barViewModel: waiting, ready in the last second, late once the send moment passed', () => {
+  assert.equal(barViewModel(8_000, 10_000, 0).state, 'waiting');
+  assert.equal(barViewModel(9_500, 10_000, 0).state, 'ready');
+  assert.equal(barViewModel(10_000, 10_000, 0).state, 'ready');
+  assert.equal(barViewModel(10_001, 10_000, 0).state, 'late');
 });
 
 test('formatDuration: MM:SS under an hour, H:MM:SS over', () => {
@@ -145,19 +104,31 @@ test('parseSnipeParts: round-trips formatFull output (yyyy-mm-dd)', () => {
   assert.deepEqual(p, { date: '2026-08-01', time: '21:52:00', ms: 234 });
 });
 
-test('partsToArrivalMs: date+time+ms → exact instant', () => {
+test('partsToArrivalMs: date+time+ms → exact instant (server time, UTC server)', () => {
   const got = partsToArrivalMs({ date: '25-12-2026', time: '08:30:00', ms: '500' }, { nowMs: 0 });
-  const d = new Date(got);
-  assert.equal(d.getFullYear(), 2026);
-  assert.equal(d.getMonth(), 11);
-  assert.equal(d.getDate(), 25);
-  assert.equal(d.getMilliseconds(), 500);
+  assert.equal(got, Date.UTC(2026, 11, 25, 8, 30, 0, 500));
 });
 
 test('partsToArrivalMs: empty date = today, rolls to tomorrow if passed', () => {
-  const now = new Date(2026, 7, 1, 15, 0, 0).getTime();
+  const now = Date.UTC(2026, 7, 1, 15, 0, 0);
   const got = partsToArrivalMs({ date: '', time: '14:00:00', ms: 0 }, { nowMs: now });
-  assert.equal(new Date(got).getDate(), 2); // tomorrow
+  assert.equal(got, Date.UTC(2026, 7, 2, 14, 0, 0)); // tomorrow
+  assert.equal(partsToArrivalMs({ time: '16:00:00' }, { nowMs: now }), Date.UTC(2026, 7, 1, 16, 0, 0));
+});
+
+test('partsToArrivalMs: typed time is the SERVER\'s, whatever the browser timezone', () => {
+  // A server 2 h ahead of UTC: 10:00:00 on its clock is 08:00:00 UTC.
+  const h = 3600_000;
+  assert.equal(
+    partsToArrivalMs({ date: '2026-12-10', time: '10:00:00', ms: 0 }, { nowMs: 0, offsetMs: 2 * h }),
+    Date.UTC(2026, 11, 10, 8, 0, 0),
+  );
+  // "Today" is the server's day: 23:30 UTC is already the 11th on that server.
+  const now = Date.UTC(2026, 11, 10, 23, 30, 0);
+  assert.equal(
+    partsToArrivalMs({ time: '01:00:00' }, { nowMs: now, offsetMs: 2 * h }),
+    Date.UTC(2026, 11, 10, 23, 0, 0) + 24 * h, // 01:00 on the 11th already passed → the 12th
+  );
 });
 
 test('partsToArrivalMs: missing/invalid time → null', () => {
@@ -170,42 +141,50 @@ test('partsToArrivalMs: ms clamps to 0..999', () => {
   assert.equal(msPart(partsToArrivalMs({ time: '10:00:00', ms: '-3' }, { nowMs: 0 })), 0);
 });
 
-test('formatDatePart / formatTimePart / msPart', () => {
-  const ms = new Date(2026, 7, 1, 21, 52, 3, 234).getTime();
+test('formatDatePart / formatTimePart / msPart (server time, UTC server)', () => {
+  const ms = Date.UTC(2026, 7, 1, 21, 52, 3, 234);
   assert.equal(formatDatePart(ms), '2026-08-01');
   assert.equal(formatTimePart(ms), '21:52:03');
   assert.equal(msPart(ms), 234);
 });
 
-test('nudgeSegment time: nudges the sub-part under the caret', () => {
-  // caret on hour (0-2)
-  assert.equal(nudgeSegment('time', '10:20:30', 0, 1).value, '11:20:30');
-  assert.equal(nudgeSegment('time', '10:20:30', 1, -1).value, '09:20:30');
-  // caret on minute (3-5)
-  assert.equal(nudgeSegment('time', '10:20:30', 4, 1).value, '10:21:30');
-  // caret on second (6-8)
-  assert.equal(nudgeSegment('time', '10:20:30', 7, 5).value, '10:20:35');
+test('formatClock matches TW\'s server clock on enc1 (server_utc_diff 0, browser UTC+1)', () => {
+  // Live read 2026-12-10: Timing.getCurrentServerTime() 1796908214388.8, TW showed 13:10:14.
+  assert.equal(formatClock(1796908214388.8, 0), '13:10:14.388');
+  // A command row: data-endtime 1796908373 + grey 410 → TW shows "today at 13:12:53:410".
+  assert.equal(formatClock(1796908373 * 1000 + 410, 0), '13:12:53.410');
+  assert.equal(formatDatePart(1796908373 * 1000, 0), '2026-12-10');
 });
 
-test('nudgeSegment time: each part wraps in range without carry', () => {
-  assert.equal(nudgeSegment('time', '23:00:00', 0, 1).value, '00:00:00'); // hour 23→00
-  assert.equal(nudgeSegment('time', '10:59:00', 4, 1).value, '10:00:00'); // minute 59→00
-  assert.equal(nudgeSegment('time', '10:00:00', 7, -1).value, '10:00:59'); // second 0→59
+test('formatters use the server offset, round-trip through partsToArrivalMs', () => {
+  const offsetMs = -5 * 3600_000; // a server 5 h behind UTC
+  const ms = Date.UTC(2026, 0, 1, 3, 0, 0, 7); // 22:00 on Dec 31 there
+  assert.equal(formatDatePart(ms, offsetMs), '2025-12-31');
+  assert.equal(formatTimePart(ms, offsetMs), '22:00:00');
+  const back = partsToArrivalMs(
+    { date: formatDatePart(ms, offsetMs), time: formatTimePart(ms, offsetMs), ms: msPart(ms) },
+    { nowMs: 0, offsetMs },
+  );
+  assert.equal(back, ms);
 });
 
-test('nudgeSegment date: day/month/year by caret, day clamps to month length', () => {
-  assert.equal(nudgeSegment('date', '01-08-2026', 0, 1).value, '02-08-2026'); // day
-  assert.equal(nudgeSegment('date', '31-01-2026', 4, 1).value, '28-02-2026'); // month→Feb clamps 31→28
-  assert.equal(nudgeSegment('date', '01-08-2026', 8, 1).value, '01-08-2027'); // year
-  assert.equal(nudgeSegment('date', '31-12-2026', 4, 1).value, '31-01-2026'); // month 12→01 wraps
+test('plannerArrivalMs: off-pack\'s browser-local timestamp → the server-time arrival it means', () => {
+  // off-pack in a UTC+1 browser, planned "15:00:00" on enc1 (UTC): new Date('… 15:00:00')
+  // gives 14:00 UTC. The arrival meant is 15:00 UTC.
+  const ts = Date.UTC(2026, 11, 10, 14, 0, 0);
+  assert.equal(plannerArrivalMs(ts, -60, 0), Date.UTC(2026, 11, 10, 15, 0, 0));
+  assert.equal(formatClock(plannerArrivalMs(ts, -60, 0), 0), '15:00:00.000');
+  // Same zone on both sides (Dutch player on .nl in winter): unchanged.
+  assert.equal(plannerArrivalMs(ts, -60, 3600_000), ts);
+  // Tokyo browser (UTC+9) on a UTC server: "15:00" there is 06:00 UTC → 15:00 UTC.
+  assert.equal(plannerArrivalMs(Date.UTC(2026, 11, 10, 6, 0, 0), -540, 0), Date.UTC(2026, 11, 10, 15, 0, 0));
 });
 
-test('nudgeSegment ms: clamps 0..999', () => {
-  assert.equal(nudgeSegment('ms', '998', 0, 5).value, '999');
-  assert.equal(nudgeSegment('ms', '2', 0, -5).value, '0');
-});
-
-test('nudgeSegment: unparseable value returned unchanged', () => {
-  assert.deepEqual(nudgeSegment('time', '', 0, 1), { value: '', caret: 0 });
-  assert.deepEqual(nudgeSegment('date', 'xx', 0, 1), { value: 'xx', caret: 0 });
+test('linkArrivalMs: reads arrivalTimestamp from the referrer and decodes it; none → null', () => {
+  const ts = Date.UTC(2026, 11, 10, 13, 54, 0); // off-pack's "14:54:00" in a UTC+1 browser
+  const ref = `https://enc1.tribalwars.net/game.php?village=1&screen=place&target=2&arrivalTimestamp=${ts}&template=3`;
+  assert.equal(linkArrivalMs(ref, 0, () => -60), Date.UTC(2026, 11, 10, 14, 54, 0));
+  assert.equal(linkArrivalMs('https://enc1.tribalwars.net/game.php?screen=place', 0, () => -60), null);
+  assert.equal(linkArrivalMs('', 0), null);
+  assert.equal(linkArrivalMs('/game.php?arrivalTimestamp=abc', 0), null);
 });

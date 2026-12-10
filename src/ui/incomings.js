@@ -2,60 +2,35 @@
 // wire click-to-fill. Reads values by data-endtime (NOT translated headers), so it is
 // language-independent (DESIGN.md §5).
 //
-// SCAFFOLD: fetch + append wiring is sketched; the exact insertion point into the confirm
-// form (and one edge case in the ms sub-span lookup) are TODO(live) pending a live page.
+// Checked on a live enc1 page (2026-12-10): a row is | command | arrival "today at
+// 13:12:53:<span class="grey small">410</span>" | <span class="widget-command-timer"
+// data-endtime="1796908373"> |, so the ms sits in a DIFFERENT cell from data-endtime.
+// The table holds no inputs. It goes right after the attack form, never inside it.
 
 import * as tw from '../adapter/tw.js';
+import { now } from '../adapter/clock.js';
+import { injectStyle } from '../shared/dom.js';
+import { formatDuration } from '../core/time-math.js';
 import { Renderer } from './renderer.js';
 import { makeTranslator, resolveLang } from '../core/i18n.js';
-import { arrivalMsFromRowData, sendCellEndtimeSecs } from '../core/incomings-parse.js';
+import { commandArrivals, sendCellEndtimeSecs } from '../core/incomings-parse.js';
 
 /**
- * @param {{ queue: { add: (t: () => Promise<any>) => Promise<any> },
- *           onPick: (arrivalMs: number) => void }} deps
+ * @param {{ onPick: (arrivalMs: number) => void }} deps
  */
-export function createIncomings({ queue, onPick }) {
+export function createIncomings({ onPick }) {
   // The "Send in" header label follows the game's own language via market auto-detect
-  // (DESIGN.md §9). Note: createIncomings only receives `queue`/`onPick` from
+  // (DESIGN.md §9). Note: createIncomings only receives `onPick` from
   // bootstrap.js, so the user's explicit language override (settings.language) isn't
   // threaded in here — this always resolves via 'auto'. A deliberate, minor simplification;
   // revisit by passing `t` in if per-user override for this one label ever matters.
   const t = makeTranslator(resolveLang('auto', tw.market()));
 
-  /**
-   * Read a command row's registered arrival, in epoch ms, by data — never by translated
-   * header text or natural-language dates (DESIGN.md §5). `data-endtime` is the row's
-   * integer-second arrival, on the same <span> TW renders the visible time into; TW
-   * additionally nests the millisecond remainder inside that span as a grey sub-span
-   * (e.g. ":838"). We combine both for full ms precision via the pure helper.
-   * @param {Element} row
-   * @returns {number|null}
-   */
-  function rowArrivalMs(row) {
-    const span = row.querySelector('[data-endtime]');
-    if (!span) return null;
-    // Confirmed against TW's compiled game.js (the arrival-string builder): the ms
-    // remainder is rendered as `:<span class="grey small">NNN</span>` (zero-padded to 3
-    // digits) nested *inside* the same span that carries data-endtime — so scoping the
-    // lookup to `span` (not the whole row) avoids picking up an unrelated `.grey.small`
-    // elsewhere in the row (e.g. another column).
-    // TODO(live): game.js confirms the *format*; what's unverified is that info_village's
-    // AJAX-fetched command rows use this exact same template partial (vs. some other
-    // arrival-rendering path) and that the sub-span is present on every row (e.g. already-
-    // landed/edge-case rows might omit it). If it's absent, arrivalMsFromRowData already
-    // degrades gracefully to second precision — just confirm that's an acceptable fallback
-    // in practice, and re-scope this query if a live page shows a different nesting.
-    const msEl = span.querySelector('.grey.small');
-    const arrival = arrivalMsFromRowData(span.getAttribute('data-endtime'), msEl?.textContent);
-    return Number.isNaN(arrival) ? null : arrival;
-  }
-
-  /** Target village id from the confirm form's village anchor. */
+  /** Target village id from the confirm form's village anchor (`…info_village&id=9574`). */
   function targetId() {
-    const form = tw.els.commandForm();
-    const a = form?.querySelector('.village_anchor a');
-    const href = a?.getAttribute('href') || '';
-    return href.split('id=').pop() || '';
+    const a = tw.els.commandForm()?.querySelector('.village_anchor a');
+    const href = a?.getAttribute('href');
+    return href ? new URL(href, location.href).searchParams.get('id') || '' : '';
   }
 
   /**
@@ -80,46 +55,79 @@ export function createIncomings({ queue, onPick }) {
 
     let html;
     try {
-      html = await queue.add(() => tw.fetchHtml(url));
+      html = await tw.fetchText(url); // one read-only GET, through the 200 ms queue
     } catch (err) {
-      console.error('[timetool2] incomings fetch failed', err);
+      console.error('[Send Timer] incomings fetch failed', err);
       return;
     }
 
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const container = tw.els.commandsContainer(doc);
+    // Every table the village page has (own commands, incoming attacks, …), in its order.
+    const containers = tw.els.commandsContainers(doc);
     const rows = tw.els.commandRows(doc);
-    if (!container || !rows.length) return;
-
-    const durationMs = tw.attackDurationMs();
-
-    appendHeaderCell(container);
-    for (const row of rows) {
-      const arrival = rowArrivalMs(row);
-      if (arrival == null) continue;
-      const cell = document.createElement('td');
-      cell.className = 'tt2-send-cell';
-      Renderer.styleIncomingSendCell(cell, { sendEndtime: sendCellEndtimeSecs(arrival, durationMs) });
-      row.appendChild(cell);
-      // Click-to-fill: precise, no string parsing (DESIGN.md §5's "most-used path").
-      /** @type {HTMLElement} */ (row).style.cursor = 'pointer';
-      row.addEventListener('click', () => onPick(arrival));
+    if (!containers.length || !rows.length) return;
+    // Arrivals are read in core/ (unit-tested against a saved enc1 page), row for row.
+    const arrivals = commandArrivals(html);
+    if (arrivals.length !== rows.length) {
+      console.warn('[Send Timer] command rows read differently', arrivals.length, rows.length);
+      return;
     }
 
-    // TODO(live): confirm the insertion point into the confirm form. The original inserted
-    // its fetched table right after its own delay/remember controls
-    // (`$('#remember').after(commandsTable)`, timetool.js ~line 209). timetool2's own panel
-    // has no equivalent anchor element (its remember checkbox is `#tt2-remember`, inside our
-    // own renderer-owned panel, not a sensible insertion anchor for TW's table) — so this
-    // appends to the end of the confirm form as a functional placeholder. On a live page,
-    // verify where the table should sit visually (most likely directly below the arrival
-    // panel / above the troop-selection table) and swap this for an insertBefore/after a
-    // concrete anchor once confirmed. Note: appendChild across documents auto-adopts the
-    // node (DOM living standard), so this works even though `container` came from a
-    // DOMParser'd document — no explicit importNode needed.
+    const durationMs = tw.attackDurationMs();
+    injectStyle('tt2-incomings-style', INCOMINGS_CSS);
+
+    for (const container of containers) appendHeaderCell(container);
+    /** @type {{ cell: HTMLElement, sendMs: number }[]} */
+    const cells = [];
+    rows.forEach((row, i) => {
+      const arrival = arrivals[i];
+      if (arrival == null) return;
+      const sendEndtime = sendCellEndtimeSecs(arrival, durationMs);
+      const cell = document.createElement('td');
+      cell.className = 'tt2-send-cell';
+      Renderer.styleIncomingSendCell(cell, { sendEndtime });
+      row.appendChild(cell);
+      cells.push({ cell, sendMs: sendEndtime * 1000 });
+      // Click-to-fill: precise, no string parsing (DESIGN.md §5's "most-used path").
+      row.classList.add('tt2-pickable');
+      row.addEventListener('click', () => {
+        for (const r of rows) r.classList.remove('tt2-picked');
+        row.classList.add('tt2-picked');
+        onPick(arrival);
+      });
+    });
+
+    // "Send in": our own countdown, re-read from the clock every frame like the bar, so a
+    // row and the panel never disagree (rows can be ms apart). Text is only written when it
+    // changes. Not TW's `timer` spans: TW reloads the page when one of those reaches 0
+    // (game.js handleTimerEnd).
+    const tick = () => {
+      const t0 = now();
+      for (const { cell, sendMs } of cells) {
+        const late = t0 > sendMs;
+        const text = late ? t('tooLate') : formatDuration(sendMs - t0);
+        if (cell.textContent !== text) cell.textContent = text;
+        cell.classList.toggle('tt2-toolate', late);
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+
+    // Right after the attack form (where the original showed it), outside it: nothing we
+    // add can ever be posted with the attack. appendChild/after across documents adopts
+    // the node from the DOMParser document.
     const form = tw.els.commandForm();
-    if (form) form.appendChild(container);
+    if (form) form.after(...containers);
   }
 
   return { init };
 }
+
+const INCOMINGS_CSS = `
+.commands-container th.tt2-send-header{white-space:nowrap;}
+.commands-container .tt2-send-cell{font-weight:bold;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.commands-container .tt2-send-cell.tt2-toolate{color:#a11;font-weight:normal;}
+.commands-container tr.tt2-pickable{cursor:pointer;}
+/* TW colours its rows with more specific selectors: the picked row must win. */
+.commands-container tr.tt2-picked > td{background:#e2c98a !important;}
+`;

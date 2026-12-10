@@ -10,6 +10,7 @@ const css = `
 .tt2-panel[data-look=minimal] .tt2-bar-fill{height:100%;width:0;background:var(--tt2-wait,#ff9933);}
 .tt2-panel[data-look=minimal] .tt2-bar-fill[data-state=ready]{background:var(--tt2-ready,green);}
 .tt2-panel[data-look=minimal] .tt2-bar-fill[data-state=idle]{background:var(--tt2-idle,green);}
+.tt2-panel[data-look=minimal] .tt2-bar-fill[data-state=late]{background:#c0392b;}
 .tt2-panel[data-look=minimal] .tt2-bar-time{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-variant-numeric:tabular-nums;}
 .tt2-panel[data-look=minimal] .tt2-row{margin:2px 0;}
 .tt2-panel[data-look=minimal] .tt2-datetime{display:inline-flex;align-items:center;gap:1px;border:1px solid #aaa;border-radius:3px;padding:1px 4px;background:#fff;}

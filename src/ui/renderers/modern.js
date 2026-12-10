@@ -15,6 +15,7 @@ const css = `
 .tt2-panel[data-look=modern] .tt2-bar-fill{height:100%;width:0;background:var(--tt2-wait,#ff9933);transition:background .15s;}
 .tt2-panel[data-look=modern] .tt2-bar-fill[data-state=ready]{background:var(--tt2-ready,#2ecc71);}
 .tt2-panel[data-look=modern] .tt2-bar-fill[data-state=idle]{background:var(--tt2-idle,#2ecc71);}
+.tt2-panel[data-look=modern] .tt2-bar-fill[data-state=late]{background:#e5484d;}
 .tt2-panel[data-look=modern] .tt2-bar-time{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font-variant-numeric:tabular-nums;font-weight:600;text-shadow:0 1px 2px #000;}
 .tt2-panel[data-look=modern] .tt2-row{display:flex;align-items:center;gap:6px;margin:4px 0;}

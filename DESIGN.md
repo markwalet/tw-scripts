@@ -1,5 +1,8 @@
 # timetool2 — Design
 
+Public name: **Send Timer** (chosen 2026-12-10; `timetool2` stays the name in the code, the
+docs and the settings key `<world>timetool2settings`). Built file: `dist/send-timer.js`.
+
 A ground-up rewrite of `timetool.js`, a TribalWars (NL servers) attack-timing aid.
 This document captures the locked design decisions and their rationale. It is the
 spec the implementation is built against.
@@ -46,7 +49,7 @@ attack lands on a chosen arrival time (sniping / coordinated timing).
 ## 2. Architecture
 
 - **Author in plain JS** across multiple modules in `src/`, **bundle with esbuild**
-  to a single, **non-minified** `dist/timetool2.js` — the file TW hosts and reviews.
+  to a single, **non-minified** `dist/send-timer.js` — the file TW hosts and reviews.
   Readable output is a hard requirement (reviewers read the hosted file).
 - **Types via JSDoc**, not TypeScript. `@typedef`/`@param`/`@type` give editor-level
   type safety (with `jsconfig.json` `"checkJs": true`) at no learning cost and no new
@@ -85,7 +88,7 @@ src/
     cues.js             # audio/visual cue scheduling (§6)
     notify.js           # title/favicon side-effects (kept out of renderers)
   test/                 # unit tests for core/*
-build.mjs               # esbuild -> dist/timetool2.js
+build.mjs               # esbuild -> dist/send-timer.js
 ```
 
 ---
@@ -132,8 +135,12 @@ Decisions:
 - **Use `Timing.getCurrentServerTime()` everywhere; build no clock of our own.** TW's
   is monotonic and latency-corrected — anything we rolled would be strictly worse.
 - **Drop the original's whole-hour `serverOffset` hack** (`Math.round(… / 36e5) * …`).
-  Compute the server↔browser-local offset *precisely* from the epoch clock for the
-  `datetime-local` conversion.
+- **Every time shown or typed is the SERVER's wall clock**, never the browser's:
+  `getCurrentServerTime()` is the true epoch; TW shows epoch + `window.server_utc_diff`
+  (seconds) read as UTC (`getTimeString`, `date()` in game.js). `core/time-math.js` formats
+  and parses with UTC getters and that offset (`adapter/tw.js serverOffsetMs`). Found live
+  (2026-12-10): enc1 is UTC (`server_utc_diff` 0) and the player's browser UTC+1, so the
+  first build was an hour off on the clock, typed times and the pre-fill.
 - **Repaint via `requestAnimationFrame`**, re-reading the clock every frame (sampling,
   never accumulating). rAF auto-pauses when hidden and resumes cleanly.
 - **Refocus resync (the Chrome tab-switch fix):** Chrome throttles background timers
@@ -159,6 +166,19 @@ Decisions:
 - **Click-to-fill becomes precise and one-click** — reading the timestamp directly
   drops an exact ms-accurate arrival into the snipe field with no string parsing.
   (This is the most-used path.)
+- **Live facts (enc1, 2026-12-10).** A row is | command | arrival `today at
+  13:12:53:<span class="grey small">410</span>` | `<span class="widget-command-timer"
+  data-endtime="1796908373">` |: the ms is in a *different cell* from `data-endtime`.
+  `core/incomings-parse.js commandArrivals` reads both per row (fixture:
+  `test/fixtures/timetool2/`). The page can hold several tables (own commands, incomings):
+  all of them are shown, in page order. No inputs in them.
+- **Placement:** right after the attack form, never inside it (nothing we add can be
+  posted with the attack). The clicked row is highlighted.
+- **"Send in" is our own countdown**, re-read from the clock every frame (a row and the
+  panel never differ). Not TW's `timer` spans: TW reloads the page when one ends
+  (`handleTimerEnd`); the original overrode that handler for every timer on the page.
+- One read-only GET (`shared/tw-adapter.js fetchText`: the 200 ms queue, `&t=` when
+  sitting). On someone else's village the page lists only the player's own commands.
 
 ---
 
@@ -173,6 +193,8 @@ Decisions:
   context is unlocked on the first user gesture (browsers require it).
 - **Settings: one `enabled` toggle + a volume slider** (`settings.cues = {enabled,
   volume}`). Keep it simple — no master/sub-toggle matrix.
+- **Off by default** (2026-12-10, the player's choice for review): beeps and the tab-title
+  countdown are alerts, so they stay off until switched on in ⚙.
 - Visual cue hook lives in the renderer (`cue({kind})`, fired from the render loop on
   green-window entry and send); audio + tab-title are global side-effects in
   `cues.js` / `notify.js`, not in the renderer.
@@ -208,6 +230,9 @@ Decisions:
   renderer only styles the one appended cell.
 - Scoped CSS: every class `.tt2-…`. The bar is the hero — taller, high-contrast, ms
   tick marks, a target marker, smooth orange→green, numeric ms readout.
+- **Shipped: `native`** (the player's choice) — the build default. Bar states: waiting
+  (orange), ready (green, the last second), late (red: the send moment passed), idle
+  (grey: no arrival set; green would read as "click now").
 
 ---
 
@@ -227,6 +252,17 @@ Decisions:
   ```
 - **Persisted per-world in localStorage** (each world is its own origin; keep the
   `game_data.world` prefix as belt-and-suspenders).
+- **Schema v2** (2026-12-10): beeps and tab title off by default, idle colour grey, and
+  `rememberedArrival`. v1 was never released, so its stored on/green were defaults, not
+  choices: migrating from v1 resets them.
+- **`remember`**: while ticked, the arrival picked (typed, clicked or from the planner) is
+  kept and filled on the next confirm screen until it has passed (`keptArrival`). An
+  off-pack/planner link wins over it (clicked on purpose; the player's choice 2026-12-10,
+  the original did the opposite), and is then the arrival kept.
+- **Export/import as text**: *Copy settings* puts the JSON on the clipboard; paste it into
+  the box and *Import* (the popup redraws with the imported values). No file download:
+  that needed a scripted click on a link.
+- Language change applies after a reload (the label says so).
 - **Placement is hybrid:**
   - *Main panel, always visible:* the per-send controls — snipe time, snipe ms,
     remember.
@@ -301,6 +337,11 @@ Verified byte-compatible against `off-pack.js`:
   **`arrivalTimestamp=<Date.getTime()>`** (Unix **ms**). timetool2 reads it from
   `document.referrer` on the confirm screen and fills the snipe tool directly (no
   parsing — it's already a timestamp). **This is a must-keep contract.**
+- **Its timezone (2026-12-10):** off-pack makes it with `new Date("yyyy-mm-dd HH:MM:SS")
+  .getTime()` (off-pack.js:952): the server's wall time read in the *browser's* zone.
+  `plannerArrivalMs` shifts it back (+ browser UTC offset − `server_utc_diff`); same zone →
+  unchanged. Without it, a UTC+1 browser on enc1 (UTC) aims an hour early. The original
+  corrected this with its whole-hour `serverOffset`.
 - `endTimeWarning=1` (arrival sound trigger) is also read from the referrer; it comes
   from the standalone Planner, not off-pack.
 - **Coexistence = side-by-side (as the original behaves), with hygiene.** off-pack also
@@ -326,22 +367,70 @@ pain, which lowers the stakes on manual entry:
 ---
 
 ## Open / deferred
-- Pick the shipping renderer after evaluating the three candidates in-game.
-- Fill/proofread additional language tables (`de`, …) as contributors provide them.
 - Post-v1: reaction-latency spike (§10).
+- Fill/proofread additional language tables (`de`, …) as contributors provide them.
+- The copied "Arrives in" column does not tick (TW's timers are left alone, §5).
+- Removing the unused `modern`/`minimal` renderers.
 
-### Known gaps after the v1 scaffold+integration
-- **`TODO(live)` in `incomings.js`** — the exact insertion point of TW's fetched
-  commands table into the confirm form (currently appended to the end as a placeholder),
-  and confirming the `.grey.small` ms sub-span is present on every AJAX-fetched row (the
-  *format* is verified against `game.js`; the fetched-partial DOM is not). Needs one live
-  page to finish.
-- **Language change is persist-only** — the setting saves and applies on next page load,
-  but the translator and already-rendered labels are not rebuilt live (the panel captures
-  `t` at construction). Acceptable for v1; rebuild-on-change is a later refinement.
-- **`remember` persists only the toggle, not the values** — the v1 settings schema has
-  `remember` but does not store the last snipe time/ms (the original did). So toggling it
-  currently has nothing to restore. Add `msGoal`/`arrival` persistence to the schema when
-  wiring remember fully.
-- **Colors** now apply via CSS custom properties (`--tt2-wait/ready/idle`) set on
-  `:root` from settings; renderers reference them with hardcoded fallbacks.
+## Review audit
+
+`test/timetool2-bundle-audit.test.js` bundles timetool2 with the real build options, for
+every renderer, and checks the shipped text on every `npm test` (as the planner's, see
+DESIGN-package-planner.md "Review audit"):
+- **No external hosts**: no absolute URL, no XMLHttpRequest / `$.ajax|get|post` / getScript
+  / sendBeacon / WebSocket / EventSource / `import()` / `eval` / `new Function`, no loading
+  element; the only path is `/game.php`.
+- **Throttle**: one `fetch(`, inside the one `queue.add`; the queue has `minIntervalMs: 200`.
+- **The hard line**: no `.click(`, `.submit(`, `requestSubmit`, `dispatchEvent`,
+  `.trigger(`, synthetic mouse/keyboard events, `TribalWars.post|get`, `ajaxaction`; the
+  game's *Send attack* button is looked up once and only listened to; Enter in our own
+  fields is swallowed.
+- **Banner** on top (timing aid only, never clicks/submits/sends, read-only, ≤ 5
+  requests/s, no external calls, alerts off by default, credit), strict mode, one IIFE, no
+  module syntax, parses as a classic script, not minified.
+
+ScriptAPI author: `markwalet`, `scripts@tw-tracker.net` (`AUTHOR` in `src/bootstrap.js`,
+the same as the approved planner).
+
+## Verified on a live page (enc1, 2026-12-10)
+
+- Confirm screen: `#date_arrival span[data-duration]` (seconds), `#troop_confirm_submit`,
+  `.village_anchor a` → `info_village&id=…`, `window.server_utc_diff` 0.
+- The bar clock equals TW's server time with the browser at UTC+1; typed and clicked
+  arrivals land on the right instant; the panel's and the rows' "Send in" agree.
+- Command list: all rows, ms from the arrival cell (`.410`/`.610` filled), placed under the
+  form, clicked row highlighted, "Too Late!" and the red bar once the send moment passed.
+- `remember` restores the arrival on the next confirm screen; Shift+↑ on a segment;
+  beeps 3-2-1 + "now"; settings copy → paste → import (popup redraws); wrong page → TW's
+  error message.
+- Off-pack hand-off (§11): a link made as off-pack makes it, in a UTC+1 browser, planned
+  14:54:00 server time → the panel showed 14:54:00 and the right "Send in".
+
+Still unverified:
+- An attack window opened from the map (entry path 2: the observer on `#ds_body`).
+- Sitting (`&t=`, shared with the planner, where it is verified).
+- Mobile.
+
+## Script Library / forum submission
+
+The file to submit: `dist/send-timer.js` (`npm run build`, renderer native). Description
+(BBCode):
+
+```
+[b]Send Timer[/b] — attack-timing aid
+Helps you click [i]Send attack[/i] at the right moment, so your attack lands at the arrival time you choose, to the millisecond. Run it from the quickbar on the attack confirmation screen (Rally point › target and troops › Attack).
+
+[b]What it shows[/b]
+[list]
+[*]A bar that fills every second up to your target millisecond: orange while waiting, green in the last second before you click, red once it is too late.
+[*]The arrival you aim for (date, time, ms) and a countdown to the moment to send. Type it, paste a time (for example "today at 13:12:53:410"), or click one of your commands.
+[*]Under the form: your commands to the target (from its village page) with a [i]Send in[/i] column. Click one to aim at its exact arrival, milliseconds included.
+[*][i]Remember[/i]: keeps the arrival for your next confirmation screen (several attacks to the same moment).
+[*]Optional, off until you switch them on: beeps 3-2-1 before the moment to send, and the countdown in the tab title.
+[*]All times are the server's time, whatever your computer's time zone. English and Dutch.
+[/list]
+
+[b]Rules[/b]: a timing aid only. It never clicks, submits or sends anything: every attack is your own click on the game's button. When it starts it reads one page (the target's village page, for your commands to it) from TribalWars, through a queue of at most 5 requests per second. No external calls. Settings (colours, beeps, tab title, language, remember) are saved per world in your browser. Source: readable, not minified.
+
+A ground-up rewrite inspired by Bottenkraker's TimeTool.
+```

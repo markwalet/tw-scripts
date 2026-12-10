@@ -36,117 +36,77 @@ export function isInGreenWindow(serverNowMs, sendMs) {
 
 /**
  * Bar view-model: everything the renderer needs to paint the bar, computed here so
- * renderers stay logic-free (DESIGN.md §7).
+ * renderers stay logic-free (DESIGN.md §7). `late`: the send moment has passed, this
+ * target can no longer be reached (painted red, never the orange of "waiting").
  * @param {number} serverNowMs
  * @param {number|null} sendMs  null when no target is set
  * @param {number} msGoal
- * @returns {{ percent:number, state:'waiting'|'ready'|'idle', targetPct:number }}
+ * @returns {{ percent:number, state:'waiting'|'ready'|'late'|'idle', targetPct:number }}
  */
 export function barViewModel(serverNowMs, sendMs, msGoal) {
   const percent = barFillPercent(serverNowMs, msGoal);
   const targetPct = 100; // the goal is always "full"; renderers may draw a marker here
   if (sendMs == null || Number.isNaN(sendMs)) return { percent, state: 'idle', targetPct };
+  if (serverNowMs > sendMs) return { percent, state: 'late', targetPct };
   return { percent, state: isInGreenWindow(serverNowMs, sendMs) ? 'ready' : 'waiting', targetPct };
 }
 
-/**
- * Format an epoch-ms instant for an <input type="datetime-local"> value
- * (local time, `YYYY-MM-DDTHH:MM:SS`). Ported from the original's msToDatetimeLocal.
- * @param {number} ms
- * @returns {string}
- */
-export function msToDatetimeLocal(ms) {
-  const d = new Date(ms);
-  const p = (n, w = 2) => String(n).padStart(w, '0');
-  return (
-    `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` +
-    `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-  );
-}
-
 const pad2 = (n) => String(n).padStart(2, '0');
-const wrap = (n, max) => (((n % max) + max) % max);
-const daysInMonth = (m, y) => new Date(y, m, 0).getDate(); // m: 1..12
-
-/**
- * Nudge the sub-part of a segment value at the caret, by `delta`. Pure & testable.
- * - `time` ("HH:MM:SS"): caret 0-2 → hour, 3-5 → minute, else second (each wraps in range).
- * - `date` ("dd-mm-yyyy"): caret 0-2 → day, 3-5 → month, else year (day clamps to month len).
- * - `ms`: the whole value, clamped 0..999.
- * Unparseable input is returned unchanged. Caret is preserved so repeated presses stay on
- * the same sub-part.
- * @param {'date'|'time'|'ms'} kind
- * @param {string} value
- * @param {number} caret  selectionStart within the field
- * @param {number} delta
- * @returns {{ value: string, caret: number }}
- */
-export function nudgeSegment(kind, value, caret, delta) {
-  const v = String(value ?? '').trim();
-  const pos = Number(caret) || 0;
-
-  if (kind === 'ms') {
-    const out = String(Math.min(999, Math.max(0, (parseInt(v, 10) || 0) + delta)));
-    return { value: out, caret: Math.min(pos, out.length) };
-  }
-
-  if (kind === 'time') {
-    const m = v.match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
-    if (!m) return { value: v, caret: pos };
-    let hh = Number(m[1]);
-    let mm = Number(m[2]);
-    let ss = Number(m[3]);
-    const idx = pos <= 2 ? 0 : pos <= 5 ? 1 : 2;
-    if (idx === 0) hh = wrap(hh + delta, 24);
-    else if (idx === 1) mm = wrap(mm + delta, 60);
-    else ss = wrap(ss + delta, 60);
-    return { value: `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`, caret: pos };
-  }
-
-  // date, "dd-mm-yyyy"
-  const m = v.match(/^(\d{1,2})-(\d{1,2})-(\d{2,4})$/);
-  if (!m) return { value: v, caret: pos };
-  let dd = Number(m[1]);
-  let mo = Number(m[2]);
-  let yy = m[3].length < 4 ? 2000 + Number(m[3]) : Number(m[3]);
-  const idx = pos <= 2 ? 0 : pos <= 5 ? 1 : 2;
-  if (idx === 0) {
-    const dim = daysInMonth(mo, yy);
-    dd = wrap(dd - 1 + delta, dim) + 1;
-  } else if (idx === 1) {
-    mo = wrap(mo - 1 + delta, 12) + 1;
-  } else {
-    yy = Math.max(1970, yy + delta);
-  }
-  dd = Math.min(dd, daysInMonth(mo, yy)); // keep day valid after a month/year change
-  return { value: `${pad2(dd)}-${pad2(mo)}-${yy}`, caret: pos };
-}
-
 /** Millisecond-of-second (0..999) of an epoch-ms instant. */
 export function msPart(ms) {
   return (((Math.floor(ms) % 1000) + 1000) % 1000);
 }
 
-/** Format the DATE segment of an instant as `yyyy-mm-dd` (ISO, large→small). */
-export function formatDatePart(ms) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+// SERVER WALL CLOCK. TW shows every time in the server's timezone: epoch + server_utc_diff,
+// read as UTC fields (game.js getTimeString / date()). The browser's own timezone never
+// counts: a Dutch player (UTC+1) on a UTC server must see and type TW's times. `offsetMs` is
+// server_utc_diff in ms; every function here formats/parses wall time with UTC getters.
+
+/** The server's wall clock for an instant, as a Date read with UTC getters. */
+const wall = (ms, offsetMs) => new Date(ms + offsetMs);
+
+/** Format the DATE segment of an instant as `yyyy-mm-dd` (ISO, large→small), server time. */
+export function formatDatePart(ms, offsetMs = 0) {
+  const d = wall(ms, offsetMs);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 }
 
-/** Format the TIME segment of an instant as 24h `HH:MM:SS`. */
-export function formatTimePart(ms) {
-  const d = new Date(ms);
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+/** Format the TIME segment of an instant as 24h `HH:MM:SS`, server time. */
+export function formatTimePart(ms, offsetMs = 0) {
+  const d = wall(ms, offsetMs);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
 }
 
-/** Format an instant as `dd-mm-yyyy HH:MM:SS.mmm` — round-trippable via parseSnipeParts. */
-export function formatFull(ms) {
-  return `${formatDatePart(ms)} ${formatTimePart(ms)}.${String(msPart(ms)).padStart(3, '0')}`;
+/** Format an instant as a live clock `HH:MM:SS.mmm` (for the bar), server time. */
+export function formatClock(ms, offsetMs = 0) {
+  return `${formatTimePart(ms, offsetMs)}.${String(msPart(ms)).padStart(3, '0')}`;
 }
 
-/** Format an instant as a live clock `HH:MM:SS.mmm` (for the bar). */
-export function formatClock(ms) {
-  return `${formatTimePart(ms)}.${String(msPart(ms)).padStart(3, '0')}`;
+/**
+ * The planner / off-pack hand-off (§11): off-pack writes `arrivalTimestamp` as
+ * `new Date("yyyy-mm-dd HH:MM:SS").getTime()` (off-pack.js:952) — the SERVER's wall time
+ * read in the BROWSER's timezone. The arrival it means: shift it back from the browser's
+ * zone to the server's. Same zone (e.g. a Dutch player on .nl) → unchanged.
+ * @param {number} ts                  arrivalTimestamp (epoch ms, browser-local encoding)
+ * @param {number} browserTzOffsetMin  `new Date(ts).getTimezoneOffset()` (UTC+1 → -60)
+ * @param {number} offsetMs            server_utc_diff in ms
+ * @returns {number} epoch ms
+ */
+export function plannerArrivalMs(ts, browserTzOffsetMin, offsetMs) {
+  return ts - browserTzOffsetMin * 60_000 - offsetMs;
+}
+
+/**
+ * The arrival an off-pack / planner link asks for: `arrivalTimestamp` on the page that
+ * opened the confirm screen (its referrer), decoded with `plannerArrivalMs`. null without one.
+ * @param {string} referrer  document.referrer
+ * @param {number} offsetMs  server_utc_diff in ms
+ * @param {(ts: number) => number} [tzOffsetMinAt]  the browser's getTimezoneOffset at ts
+ * @returns {number|null}
+ */
+export function linkArrivalMs(referrer, offsetMs, tzOffsetMinAt = (ts) => new Date(ts).getTimezoneOffset()) {
+  const ts = parseInt(new URLSearchParams(String(referrer).split('?')[1] || '').get('arrivalTimestamp') || '', 10);
+  return ts > 0 ? plannerArrivalMs(ts, tzOffsetMinAt(ts), offsetMs) : null;
 }
 
 /**
@@ -189,14 +149,15 @@ export function parseSnipeParts(str) {
 }
 
 /**
- * Combine the three segments into a full arrival instant (epoch ms, ms-precise).
- * Empty date → today, rolling to tomorrow if the time already passed. Returns null if the
- * time segment is missing/invalid.
+ * Combine the three segments (server wall time) into an arrival instant (epoch ms,
+ * ms-precise). Empty date → today, rolling to tomorrow if the time already passed. Returns
+ * null if the time segment is missing/invalid.
  * @param {{ date?: string, time?: string, ms?: string|number }} parts
- * @param {{ nowMs: number }} ctx
+ * @param {{ nowMs: number, offsetMs?: number }} ctx  offsetMs: server_utc_diff in ms
  * @returns {number|null}
  */
 export function partsToArrivalMs(parts, ctx) {
+  const offsetMs = ctx.offsetMs ?? 0;
   const timeStr = String(parts.time ?? '').trim();
   const tm = timeStr.match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
   if (!tm) return null;
@@ -228,15 +189,14 @@ export function partsToArrivalMs(parts, ctx) {
     } else {
       return null;
     }
-    const dt = new Date(y, mo - 1, d, H, M, S, msNum);
-    return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+    const at = Date.UTC(y, mo - 1, d, H, M, S, msNum) - offsetMs;
+    return Number.isNaN(at) ? null : at;
   }
 
-  // No date → today, rolling to tomorrow if already passed.
-  const ref = new Date(ctx.nowMs);
-  let dt = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), H, M, S, msNum);
-  if (dt.getTime() <= ctx.nowMs) dt = new Date(dt.getTime() + 24 * 3600 * 1000);
-  return dt.getTime();
+  // No date → today (server's day), rolling to tomorrow if already passed.
+  const ref = wall(ctx.nowMs, offsetMs);
+  const at = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate(), H, M, S, msNum) - offsetMs;
+  return at <= ctx.nowMs ? at + 24 * 3600 * 1000 : at;
 }
 
 /**
@@ -273,62 +233,4 @@ export function formatDuration(ms) {
   const sec = s % 60;
   const p = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
-}
-
-/**
- * Smart snipe-time parser (DESIGN.md §11, path 3). Accepts:
- *   - "HH:MM:SS"            time today (rolls to tomorrow if already past)
- *   - "HH:MM:SS.mmm"        with milliseconds
- *   - "HH:MM:SS:mmm"        TW-style ms separator
- *   - "vandaag om 15:50:29:838" / any prose — words ignored, digits parsed
- *   - "YYYY-MM-DD HH:MM:SS[.mmm]" or with 'T'  full date-time (no roll)
- *
- * Interpreted in LOCAL time (matches datetime-local + how the user reads the clock).
- * @param {string} input
- * @param {{ nowMs: number }} ctx  reference "now" (injected → pure/testable)
- * @returns {number|null} epoch ms, or null if unparseable
- */
-export function parseSnipeTime(input, ctx) {
-  if (typeof input !== 'string') return null;
-  const s = input.trim();
-  if (!s) return null;
-
-  const hasFullDate = /\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}/.test(s);
-  const timeMatch = s.match(/(\d{1,2}):(\d{2}):(\d{2})(?:[.:](\d{1,3}))?/);
-  if (!timeMatch) return null;
-
-  const [, hh, mm, ss, msRaw] = timeMatch;
-  const ms = msRaw ? Number(msRaw.padEnd(3, '0')) : 0;
-  const H = Number(hh);
-  const M = Number(mm);
-  const S = Number(ss);
-  if (H > 23 || M > 59 || S > 59) return null;
-
-  if (hasFullDate) {
-    let year;
-    let month;
-    let day;
-    const iso = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (iso) {
-      year = Number(iso[1]);
-      month = Number(iso[2]);
-      day = Number(iso[3]);
-    } else {
-      // DD.MM.YYYY / DD/MM/YYYY (EU order — NL server default)
-      const eu = s.match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/);
-      if (!eu) return null;
-      day = Number(eu[1]);
-      month = Number(eu[2]);
-      year = Number(eu[3]);
-      if (year < 100) year += 2000;
-    }
-    const dt = new Date(year, month - 1, day, H, M, S, ms);
-    return Number.isNaN(dt.getTime()) ? null : dt.getTime();
-  }
-
-  // Time-only: today, rolling to tomorrow if the instant has already passed.
-  const ref = new Date(ctx.nowMs);
-  let dt = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), H, M, S, ms);
-  if (dt.getTime() <= ctx.nowMs) dt = new Date(dt.getTime() + 24 * 3600 * 1000);
-  return dt.getTime();
 }

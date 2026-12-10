@@ -6,7 +6,7 @@
 // and report input via handlers):
 //
 //   mount(rootEl, { t, initialValues:{date,time,ms,remember}, handlers })
-//   renderBar({ percent, state, targetPct, clockText })           // state: waiting|ready|idle
+//   renderBar({ percent, state, targetPct, clockText })           // state: waiting|ready|late|idle
 //   renderSendTime({ sendText, tooLate })
 //   reflectInputs({ date, time, ms, remember })                   // any subset
 //   cue({ kind })                                                 // enter-green|send

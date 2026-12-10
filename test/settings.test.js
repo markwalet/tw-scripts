@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, migrate, exportJSON, importJSON } from '../src/core/settings.js';
+import { defaults, migrate, exportJSON, importJSON, keptArrival } from '../src/core/settings.js';
 
 test('exportJSON produces pretty-printed JSON that parses back to the same object', () => {
   const settings = defaults();
@@ -40,9 +40,30 @@ test('importJSON on JSON null falls back to defaults, same as migrate(null)', ()
   assert.deepEqual(importJSON('null'), defaults());
 });
 
-test('migrate maps the old cues.master flag onto the new cues.enabled', () => {
-  const off = migrate({ cues: { master: false, sendBeeps: true, volume: 0.3 } });
-  assert.deepEqual(off.cues, { enabled: false, volume: 0.3 });
-  const on = migrate({ cues: { master: true } });
-  assert.equal(on.cues.enabled, true);
+test('migrate: before v2 the stored beeps/tab title were defaults → off; v2 choices are kept', () => {
+  const v1 = migrate({ version: 1, cues: { enabled: true, volume: 0.3 }, tabTitle: true });
+  assert.deepEqual(v1.cues, { enabled: false, volume: 0.3 });
+  assert.equal(v1.tabTitle, false);
+  const v2 = migrate({ version: 2, cues: { enabled: true, volume: 0.3 }, tabTitle: true });
+  assert.deepEqual(v2.cues, { enabled: true, volume: 0.3 });
+  assert.equal(v2.tabTitle, true);
+  assert.equal(defaults().cues.enabled, false);
+  assert.equal(defaults().tabTitle, false);
+  assert.equal(migrate({ version: 1, colors: { idle: 'green' } }).colors.idle, defaults().colors.idle);
+});
+
+test('keptArrival: remember on and the kept arrival still to come → that arrival', () => {
+  assert.equal(keptArrival({ remember: true, rememberedArrival: 2_000 }, 1_000), 2_000);
+});
+
+test('keptArrival: passed, never kept, or remember off → null', () => {
+  assert.equal(keptArrival({ remember: true, rememberedArrival: 1_000 }, 1_000), null); // passed
+  assert.equal(keptArrival({ remember: true, rememberedArrival: null }, 1_000), null);
+  assert.equal(keptArrival({ remember: false, rememberedArrival: 2_000 }, 1_000), null);
+});
+
+test('migrate keeps a stored arrival, drops a broken one', () => {
+  assert.equal(migrate({ version: 2, remember: true, rememberedArrival: 1796911814511 }).rememberedArrival, 1796911814511);
+  assert.equal(migrate({ version: 2, rememberedArrival: 'x' }).rememberedArrival, null);
+  assert.equal(defaults().rememberedArrival, null);
 });

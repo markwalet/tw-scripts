@@ -7,32 +7,32 @@
 // codebase stays type-checked (checkJs) without a .d.ts file.
 const w = /** @type {any} */ (window);
 
-/* ---- globals --------------------------------------------------------------------- */
+import { createQueue } from '../shared/queue.js';
+import { twAdapter } from '../shared/tw-adapter.js';
 
-/** Register with TW's ScriptAPI (guarded no-op if unavailable). */
-export function register(name, version, author, email) {
-  if (w.ScriptAPI && typeof w.ScriptAPI.register === 'function') {
-    w.ScriptAPI.register(name, version, author, email);
-  }
+// Every request goes through ONE throttled queue: starts >= 200 ms apart (<= 5/s). Kept on
+// window so running the script again shares it: still <= 5/s.
+/** @type {ReturnType<typeof createQueue>} */
+const queue = (w.__tt2Queue ??= createQueue({ concurrency: 1, maxAttempts: 2, minIntervalMs: 200 }));
+
+const base = twAdapter(w, { label: '[Send Timer]', queue });
+/** fetchText: read-only GET through the queue, with `&t=` when sitting (shared/tw-adapter.js). */
+export const { register, storage, market, fetchText } = base;
+
+/** TW's own error message box, if its UI helper exists. @param {string} msg */
+export function errorMessage(msg) {
+  if (w.UI && typeof w.UI.ErrorMessage === 'function') w.UI.ErrorMessage(msg, 6000);
+  else console.warn('[Send Timer]', msg);
 }
 
 /** Current world id, e.g. "nl123" — used to namespace per-world storage. */
 export const world = () => String(w.game_data?.world ?? 'unknown');
 
-/** Browser storage for the settings store (blocked storage -> nothing kept, no crash). */
-export function storage() {
-  try {
-    return /** @type {Storage} */ (w.localStorage);
-  } catch {
-    return { getItem: () => null, setItem() {} };
-  }
-}
-
-/** Market/language code, e.g. "nl" — the only language signal TW exposes (§9). */
-export const market = () => String(w.game_data?.market ?? 'en');
+/** The current screen, e.g. "place" or "map". */
+export const screen = () => String(w.game_data?.screen ?? '');
 
 /** Base link for background fetches, e.g. info_village pages. */
-export const linkBasePure = () => String(w.game_data?.link_base_pure ?? '');
+export const linkBasePure = () => base.linkBase();
 
 /** Play one of TW's named sounds (e.g. 'chat'). */
 export function playSound(name) {
@@ -49,6 +49,16 @@ export function playSound(name) {
  */
 export const serverNow = () => Number(w.Timing?.getCurrentServerTime?.() ?? Date.now());
 
+/**
+ * The server's timezone, in ms: TW shows every time as epoch + server_utc_diff (seconds),
+ * read as UTC (game.js getTimeString). enc1: 0 (UTC), while the player's browser is UTC+1.
+ * @returns {number}
+ */
+export function serverOffsetMs() {
+  const s = Number(w.server_utc_diff);
+  return Number.isFinite(s) ? s * 1000 : 0;
+}
+
 /* ---- the global_tick event (namespaced — DESIGN.md §11) -------------------------- */
 
 const TICK_NS = 'global_tick.timetool2';
@@ -60,20 +70,6 @@ export function onTick(handler) {
 /** Remove ONLY our tick handler — never off() the bare event (would rip out off-pack). */
 export function offTick() {
   w.$(w.TribalWars).off(TICK_NS);
-}
-
-/* ---- background fetch (read-only — DESIGN.md §5) --------------------------------- */
-
-/**
- * GET a TW page as HTML text, navigation-free (used to read the target's command list).
- * Uses TW's jQuery. Returns the response body as a string.
- * @param {string} url
- * @returns {Promise<string>}
- */
-export function fetchHtml(url) {
-  return new Promise((resolve, reject) => {
-    w.$.get(url).done(resolve).fail(reject);
-  });
 }
 
 /* ---- native settings dialog (DESIGN.md §8) --------------------------------------- */
@@ -106,8 +102,8 @@ export const els = {
   dsBody: () => document.getElementById('ds_body'),
   /** Server time <p> (fallback display parsing only; prefer serverNow()). */
   serverTime: () => document.getElementById('serverTime'),
-  /** Running-commands table inside fetched info_village HTML. */
-  commandsContainer: (root = document) => root.querySelector('.commands-container'),
+  /** Every commands table inside fetched info_village HTML (own commands, incomings, …). */
+  commandsContainers: (root = document) => Array.from(root.querySelectorAll('.commands-container')),
   /** Command rows inside a commands-container. */
   commandRows: (root = document) => Array.from(root.querySelectorAll('.commands-container tr.command-row')),
 };

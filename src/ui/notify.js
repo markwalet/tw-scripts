@@ -21,11 +21,12 @@ export function setTabTitleEnabled(on) {
  * Show a countdown in the tab title, or restore the original when there's nothing to show
  * (no target) or the feature is off. Crucially it NEVER blanks the title: if we never
  * overrode it, or the captured original was empty, we leave whatever TW set in place.
- * @param {string} text  e.g. "0:14:40" — empty/falsy means "nothing to count down to"
+ * @param {string} text  the whole title, e.g. "Send in: 0:14:40" — empty/falsy means
+ *   "nothing to count down to"
  */
 export function updateTabTitle(text) {
   if (enabled && text) {
-    document.title = `Send in: ${text}`;
+    document.title = text;
     overriding = true;
   } else {
     restore();

@@ -38,7 +38,7 @@ export function installResync() {
         fn();
       } catch (err) {
         // A single bad listener must not kill the resync for the others.
-        console.error('[timetool2] resync listener failed', err);
+        console.error('[Send Timer] resync listener failed', err);
       }
     }
   };

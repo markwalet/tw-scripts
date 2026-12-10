@@ -2,7 +2,7 @@
 
 TribalWars scripts. Three of them live here:
 
-- **timetool2** — attack-timing aid (NL), a ground-up rewrite of the original
+- **timetool2** (public name **Send Timer**, `dist/send-timer.js`) — attack-timing aid, a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
   decision and the rationale.** Most of this file is the operational how-to for it.
 - **Noble Package Planner** (approved 2026-12-10 as of `503cce9`, `.net` classic worlds) —
@@ -31,10 +31,10 @@ out of scope, permanently.
 
 ```bash
 npm install                       # once
-npm run build                     # bundle every script: dist/timetool2.js (renderer: modern),
+npm run build                     # bundle every script: dist/send-timer.js (timetool2, renderer: native),
                                   #   dist/package-planner.js, build-planner.js,
                                   #   warehouse-balancer.js, troop-overview.js
-npm run build -- --renderer=native   # or minimal — swap timetool2's look (DESIGN.md §7);
+npm run build -- --renderer=modern   # or minimal — swap timetool2's look (DESIGN.md §7);
                                      # the planner has no renderer (native look only)
 npm run watch                     # rebuild both on change
 npm test                          # unit tests for core/ + shared/ (node --test)
@@ -123,19 +123,24 @@ src/
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
                    pages (prod, buildings) + real public world configs (classic, coin)
                    + enc1's public building config (building-info.xml)
-  bootstrap.js     timetool2 entry: register, detect page, wire modules, start
+  test/fixtures/timetool2/  anonymised slice of an enc1 village page (commands table)
+  bootstrap.js     timetool2 entry: register (AUTHOR), refuse wrong page / no travel time,
+                   wire modules, link-or-remember arrival, start
   adapter/         the ONLY place that touches TW globals + TW-owned DOM
-    tw.js          globals (Timing, game_data, TribalWars, $, ScriptAPI, Dialog), TW DOM, fetch
+    tw.js          globals (Timing, server_utc_diff, game_data, $, ScriptAPI, Dialog, UI), TW DOM;
+                   requests via shared/tw-adapter.js fetchText (own 200 ms queue, &t=)
     clock.js       now() + refocus-resync (the Chrome tab-switch fix)
   core/            PURE JS — no DOM, no globals — unit-tested in test/
-    time-math.js   send-time, bar math, snipe-time parser  (the correctness-critical part)
-    settings.js    timetool2's settings schema on shared/settings-store.js
+    time-math.js   send-time, bar math (waiting/ready/late/idle), paste parser, SERVER wall
+                   clock (epoch + server_utc_diff, UTC getters) (the correctness-critical part)
+    incomings-parse.js  commandArrivals: data-endtime + the grey ms from the other cell
+    settings.js    timetool2's settings schema (v2) on shared/settings-store.js; keptArrival
     i18n.js        timetool2's UI-label tables on shared/i18n.js; DATA reads are language-agnostic
   ui/
     renderer.js    re-exports the active renderer from `@renderer` (build-time alias)
-    renderers/     modern.js (default) | native.js | minimal.js  + _base.js (shared impl)
+    renderers/     native.js (default, shipped) | modern.js | minimal.js  + _base.js (shared impl)
     snipe-bar.js   the bar CONTROLLER: state + rAF loop + resync + passive submit listener
-    incomings.js   TW commands table + "Send in" column + click-to-fill
+    incomings.js   every commands table after the form + own "Send in" countdown + click-to-fill
     settings-panel.js  gear -> native TW Dialog popup
     cues.js        Web Audio countdown beeps (background-reliable) + visual cue hook
     notify.js      tab-title side-effect (kept out of renderers)
@@ -191,18 +196,14 @@ original script). Drop local copies in the repo root to consult them; nothing in
   fixed strings and bounded patterns; complex regexes catastrophically backtrack and hang.
 - `off-pack.js` — Devil's off-pack/planner. Source of the `arrivalTimestamp` contract.
 
-## Status (v1 integrated)
+## Status (ready to submit, 2026-12-10)
 
-Engine + core + all feature modules are implemented and wired: snipe bar, cues (Web Audio,
-background-reliable, unlocked on first user gesture), settings popup (colors, cue toggles +
-volume, tab-title, language, export/import), incomings (fetch + append "Send in" +
-click-to-fill), planner/off-pack `arrivalTimestamp` handoff. Unit tests green; all three
-renderers build.
-
-What still needs a **live TW page** or is a known v1 gap — search `TODO(live)` and see the
-"Known gaps" list at the bottom of DESIGN.md: incomings table insertion point + ms sub-span
-presence on fetched rows; language change is persist-only (applies on reload); `remember`
-persists the toggle but not the snipe values yet. Deferred: reaction-latency spike (§10).
+Everything is wired and was checked on a live enc1 page (DESIGN.md "Verified on a live
+page"): server-time clock, click-to-fill with ms, "Send in" column, remember, beeps (off by
+default), settings copy/import, wrong-page message. `test/timetool2-bundle-audit.test.js`
+guards what reviewers read (no external calls, one queued GET, never clicks/submits/sends,
+banner). Submission text: DESIGN.md "Script Library / forum submission". Not yet seen live:
+an attack window from the map, the planner/off-pack hand-off, mobile.
 
 ## Agent skills
 

@@ -87,34 +87,36 @@ export function makeRenderer(theme) {
       const emit = () => handlers.onArrivalInput(assemble());
 
       // Read the seven fields into one Date, and write one Date back to the seven fields.
+      // UTC fields: the segments are wall-clock numbers (TW's server time), so the browser's
+      // timezone and its daylight-saving gaps must not touch the carry arithmetic.
       const readDate = () => {
         const n = (k, d) => {
           const v = parseInt(inputs[k].value, 10);
           return Number.isFinite(v) ? v : d;
         };
-        return new Date(n('y', 2000), n('mo', 1) - 1, n('d', 1), n('H', 0), n('M', 0), n('S', 0), n('ms', 0));
+        return new Date(Date.UTC(n('y', 2000), n('mo', 1) - 1, n('d', 1), n('H', 0), n('M', 0), n('S', 0), n('ms', 0)));
       };
       const writeDate = (dt) => {
-        inputs.d.value = two(dt.getDate());
-        inputs.mo.value = two(dt.getMonth() + 1);
-        inputs.y.value = String(dt.getFullYear());
-        inputs.H.value = two(dt.getHours());
-        inputs.M.value = two(dt.getMinutes());
-        inputs.S.value = two(dt.getSeconds());
-        inputs.ms.value = String(dt.getMilliseconds());
+        inputs.d.value = two(dt.getUTCDate());
+        inputs.mo.value = two(dt.getUTCMonth() + 1);
+        inputs.y.value = String(dt.getUTCFullYear());
+        inputs.H.value = two(dt.getUTCHours());
+        inputs.M.value = two(dt.getUTCMinutes());
+        inputs.S.value = two(dt.getUTCSeconds());
+        inputs.ms.value = String(dt.getUTCMilliseconds());
       };
 
       // Spin one segment WITH carry: apply the matching Date setter, then rewrite all
       // fields. Date does the carrying (59s→+1min, 999ms→+1s, Jan 31→Feb 1, leap years…).
       const spin = (def, delta) => {
         const dt = readDate();
-        if (def.k === 'y') dt.setFullYear(dt.getFullYear() + delta);
-        else if (def.k === 'mo') dt.setMonth(dt.getMonth() + delta);
-        else if (def.k === 'd') dt.setDate(dt.getDate() + delta);
-        else if (def.k === 'H') dt.setHours(dt.getHours() + delta);
-        else if (def.k === 'M') dt.setMinutes(dt.getMinutes() + delta);
-        else if (def.k === 'S') dt.setSeconds(dt.getSeconds() + delta);
-        else dt.setMilliseconds(dt.getMilliseconds() + delta);
+        if (def.k === 'y') dt.setUTCFullYear(dt.getUTCFullYear() + delta);
+        else if (def.k === 'mo') dt.setUTCMonth(dt.getUTCMonth() + delta);
+        else if (def.k === 'd') dt.setUTCDate(dt.getUTCDate() + delta);
+        else if (def.k === 'H') dt.setUTCHours(dt.getUTCHours() + delta);
+        else if (def.k === 'M') dt.setUTCMinutes(dt.getUTCMinutes() + delta);
+        else if (def.k === 'S') dt.setUTCSeconds(dt.getUTCSeconds() + delta);
+        else dt.setUTCMilliseconds(dt.getUTCMilliseconds() + delta);
         writeDate(dt);
         inputs[def.k].select();
         emit();
@@ -212,14 +214,14 @@ export function makeRenderer(theme) {
       });
 
       const panel = h('div', { className: 'tt2-panel', 'data-look': theme.name }, [
-        h('div', { className: 'tt2-head' }, [h('span', { text: 'timetool2' }), gear]),
+        h('div', { className: 'tt2-head' }, [h('span', { text: 'Send Timer' }), gear]),
         bar,
         h('div', { className: 'tt2-row' }, [h('label', { text: `${t('arrival')}: ` }), segmented]),
         h('div', { className: 'tt2-row' }, [h('label', {}, [remember, ` ${t('remember')}`])]),
         sendRow,
       ]);
 
-      Object.assign(refs, { panel, bar, barFill, barTime, inputs, remember, sendRow });
+      Object.assign(refs, { t, panel, bar, barFill, barTime, inputs, remember, sendRow });
       rootEl.appendChild(panel);
     },
 
@@ -232,7 +234,8 @@ export function makeRenderer(theme) {
 
     renderSendTime({ sendText, tooLate }) {
       if (!refs.sendRow) return;
-      refs.sendRow.textContent = tooLate ? 'Too Late!' : sendText ? `send in: ${sendText}` : '';
+      const t = refs.t;
+      refs.sendRow.textContent = tooLate ? t('tooLate') : sendText ? `${t('sendIn')}: ${sendText}` : '';
       refs.sendRow.classList.toggle('tt2-toolate', !!tooLate);
     },
 

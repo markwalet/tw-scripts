@@ -2,7 +2,7 @@
 // Everyday controls (snipe time/ms/remember) live on the main panel, NOT here.
 
 import * as tw from '../adapter/tw.js';
-import { h, injectStyle } from '../shared/dom.js';
+import { h, injectStyle, copyText } from '../shared/dom.js';
 import { Renderer } from './renderer.js';
 import { _availableLangs } from '../core/i18n.js';
 import { exportJSON, importJSON } from '../core/settings.js';
@@ -27,8 +27,7 @@ const SETTINGS_CSS = `
 .tt2-settings-root .tt2-cue-row { flex-direction: column; align-items: flex-start; }
 .tt2-settings-root .tt2-cue-label { display: flex; align-items: center; gap: 6px; }
 .tt2-settings-root .tt2-cue-desc { font-size: 0.85em; opacity: 0.7; margin: 2px 0 0 22px; }
-.tt2-settings-root .tt2-file-label { display: inline-block; cursor: pointer; }
-.tt2-settings-root .tt2-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.tt2-settings-root .tt2-import-text { width: 100%; box-sizing: border-box; height: 48px; font-size: 11px; }
 .tt2-settings-root .tt2-import-error { font-size: 0.9em; }
 `;
 
@@ -60,7 +59,12 @@ function toHexColor(value, fallback = '#000000') {
  *           onChange: (patch: Partial<import('../core/settings.js').Settings>) => void }} deps
  */
 export function createSettingsPanel({ t, settings, onChange }) {
-  function open() {
+  /**
+   * The popup's content, from the current settings. `rerender` redraws it in place (after
+   * an import, so the popup shows the imported values at once).
+   * @param {() => void} rerender
+   */
+  function build(rerender) {
     /** @param {keyof import('../core/settings.js').Settings['colors']} key
      *  @param {string} label  human-readable description of what this bar color means */
     const colorRow = (key, label) =>
@@ -117,54 +121,42 @@ export function createSettingsPanel({ t, settings, onChange }) {
       style: { color: '#c0392b', display: 'none', marginLeft: '6px' },
     });
 
-    const importFileInput = h('input', {
-      type: 'file',
-      className: 'tt2-file-input',
-      accept: 'application/json,.json',
+    // Settings move between browsers as text: copy them here, paste them there. No file
+    // download (that would need a scripted click on a link).
+    const copyButton = h('button', {
+      type: 'button',
+      className: 'btn',
+      text: t('copySettings'),
       on: {
-        change: (e) => {
-          const file = /** @type {HTMLInputElement} */ (e.target).files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            try {
-              const imported = importJSON(String(reader.result));
-              importError.style.display = 'none';
-              onChange(imported);
-            } catch (err) {
-              importError.textContent = `${t('import')}: ${/** @type {Error} */ (err).message}`;
-              importError.style.display = '';
-            }
-          };
-          reader.onerror = () => {
-            importError.textContent = `${t('import')}: read failed`;
-            importError.style.display = '';
-          };
-          reader.readAsText(file);
-          // Allow re-importing the same file again later.
-          /** @type {HTMLInputElement} */ (e.target).value = '';
+        click: async (e) => {
+          const btn = /** @type {HTMLButtonElement} */ (e.currentTarget);
+          if (await copyText(exportJSON(settings))) {
+            btn.textContent = `${t('copied')} ✓`;
+            setTimeout(() => { btn.textContent = t('copySettings'); }, 1500);
+          }
         },
       },
     });
 
-    // File inputs can't carry TW's native button look directly, so wrap a visually-hidden
-    // <input type="file"> in a <label class="btn"> — clicking the label opens the file
-    // picker, and the label renders exactly like a native TW button.
-    const importLabel = h('label', { className: 'btn tt2-file-label' }, [t('import'), importFileInput]);
-
-    const exportButton = h('button', {
+    const importText = /** @type {HTMLTextAreaElement} */ (
+      h('textarea', { className: 'tt2-import-text', placeholder: t('pasteSettings') })
+    );
+    const importButton = h('button', {
       type: 'button',
       className: 'btn',
-      text: t('export'),
+      text: t('import'),
       on: {
         click: () => {
-          const blob = new Blob([exportJSON(settings)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = h('a', { href: url, download: 'timetool2-settings.json' });
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
+          try {
+            const imported = importJSON(importText.value);
+            importError.style.display = 'none';
+            importText.value = '';
+            onChange(imported);
+            rerender();
+          } catch (err) {
+            importError.textContent = `${t('import')}: ${/** @type {Error} */ (err).message}`;
+            importError.style.display = '';
+          }
         },
       },
     });
@@ -173,18 +165,18 @@ export function createSettingsPanel({ t, settings, onChange }) {
       h('h3', { text: t('settings') }),
 
       h('h4', { text: t('colors') }),
-      colorRow('waiting', 'Waiting (counting down)'),
-      colorRow('ready', 'Ready (click now)'),
-      colorRow('idle', 'Idle (no target set)'),
+      colorRow('waiting', t('colorWaiting')),
+      colorRow('ready', t('colorReady')),
+      colorRow('idle', t('colorIdle')),
 
       h('h4', { text: t('cues') }),
-      cueCheckbox('enabled', 'Enable cues', 'countdown beeps (3·2·1) before send — also beeps when the tab is in the background'),
-      h('div', { className: 'tt2-row' }, [h('label', { text: 'volume: ' }), volumeInput]),
+      cueCheckbox('enabled', t('cuesEnable'), t('cuesDesc')),
+      h('div', { className: 'tt2-row' }, [h('label', { text: `${t('volume')}: ` }), volumeInput]),
 
-      h('div', { className: 'tt2-row' }, [h('label', {}, [tabTitleInput, ' tab title'])]),
+      h('div', { className: 'tt2-row' }, [h('label', {}, [tabTitleInput, ` ${t('tabTitle')}`])]),
 
       h('div', { className: 'tt2-row' }, [
-        h('label', { text: `${t('language')}: ` }),
+        h('label', { text: `${t('language')} ${t('afterReload')}: ` }),
         h(
           'select',
           { on: { change: (e) => onChange({ language: /** @type {any} */ (e.target).value }) } },
@@ -195,15 +187,25 @@ export function createSettingsPanel({ t, settings, onChange }) {
       ]),
 
       h('h4', { text: `${t('export')} / ${t('import')}` }),
-      h('div', { className: 'tt2-row' }, [exportButton, importLabel, importError]),
+      h('div', { className: 'tt2-row' }, [copyButton]),
+      importText,
+      h('div', { className: 'tt2-row' }, [importButton, importError]),
     ]);
 
-    injectStyle(SETTINGS_STYLE_ID, SETTINGS_CSS);
     Renderer.mountSettings(content, { schema: settings, values: settings, onChange });
+    return content;
+  }
+
+  function open() {
+    injectStyle(SETTINGS_STYLE_ID, SETTINGS_CSS);
+    // One host for the dialog; a redraw swaps its content, the dialog itself stays open.
+    const host = h('div', { className: 'tt2-settings-host' });
+    const render = () => host.replaceChildren(build(render));
+    render();
 
     // Prefer TW's native dialog; fall back to appending inline if unavailable.
-    if (!tw.showDialog('tt2-settings', content, { title: t('settings') })) {
-      document.body.appendChild(content);
+    if (!tw.showDialog('tt2-settings', host, { title: t('settings') })) {
+      document.body.appendChild(host);
     }
   }
 

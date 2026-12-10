@@ -3,12 +3,11 @@
 // attribute value, the ms sub-span's textContent) and hands the raw strings/numbers to
 // these helpers so the actual math/parsing stays unit-tested without a live TW page.
 //
-// Verified against TW's compiled game.js (the arrival-string builder): the ms portion is
-// rendered as `:<span class="grey small">NNN</span>` where NNN is the millisecond value
-// zero-padded to 3 digits (e.g. "083", "838"). This confirms DESIGN.md §5's ".grey.small"
-// guess for the sub-span selector — see the TODO(live) in ui/incomings.js for the one bit
-// that still needs a live page (whether *every* rendered row actually carries this span,
-// e.g. already-arrived rows might not).
+// Verified against TW's compiled game.js (the arrival-string builder) and a live enc1 page:
+// the ms portion is rendered as `:<span class="grey small">NNN</span>`, zero-padded to 3
+// digits (e.g. "083", "838"), in the arrival cell; data-endtime sits on the countdown.
+
+import { parseHtml, findAll, find, hasClass, textOf } from '../shared/html.js';
 
 /**
  * Parse a row's `data-endtime` attribute (TW renders it as integer epoch seconds) into a
@@ -82,4 +81,26 @@ export function sendCellEndtimeSecs(arrivalMs, durationMs) {
   if (!Number.isFinite(arrivalMs)) return NaN;
   const duration = Number.isFinite(durationMs) ? durationMs : 0;
   return (arrivalMs - duration) / 1000;
+}
+
+/**
+ * The registered arrival of every command row on a fetched village page, in epoch ms, in
+ * document order: the rows of every `.commands-container` (own commands, incoming attacks,
+ * …), as `.commands-container tr.command-row` finds them. Per row: `data-endtime` (whole
+ * seconds, on the countdown) + the grey ms span TW prints in the arrival cell — a different
+ * cell (live enc1, 2026-12-10). No ms span -> whole seconds; no data-endtime -> null.
+ * @param {string} html
+ * @returns {(number|null)[]}
+ */
+export function commandArrivals(html) {
+  const doc = parseHtml(html);
+  const containers = findAll(doc, (el) => hasClass(el, 'commands-container'));
+  const rows = containers.flatMap((c) => findAll(c, (el) => el.tag === 'tr' && hasClass(el, 'command-row')));
+  return rows.map((row) => {
+    const timer = find(row, (el) => el.attrs['data-endtime'] != null);
+    if (!timer) return null;
+    const ms = find(row, (el) => hasClass(el, 'grey') && hasClass(el, 'small'));
+    const arrival = arrivalMsFromRowData(timer.attrs['data-endtime'], ms ? textOf(ms) : null);
+    return Number.isNaN(arrival) ? null : arrival;
+  });
 }

@@ -6,34 +6,46 @@ import * as tw from './adapter/tw.js';
 import { installResync } from './adapter/clock.js';
 import { load, save } from './core/settings.js';
 import { resolveLang, makeTranslator } from './core/i18n.js';
-import { createQueue } from './shared/queue.js';
+import { linkArrivalMs } from './core/time-math.js';
 import { createSnipeBar } from './ui/snipe-bar.js';
 import { createIncomings } from './ui/incomings.js';
 import { createSettingsPanel } from './ui/settings-panel.js';
 import { createCues } from './ui/cues.js';
 import { setTabTitleEnabled, initTabTitle } from './ui/notify.js';
 
-tw.register('TimeTool2', true, 'Bottenkraker/rewrite', 'nl.tribalwars@coma.innogames.de');
+// SCRIPT LIBRARY AUTHOR: the name and contact e-mail TW's ScriptAPI shows for this script
+// (the same as the planner's and the Troop Overview's).
+const AUTHOR = { name: 'markwalet', email: 'scripts@tw-tracker.net' };
+
+tw.register('Send Timer', true, AUTHOR.name, AUTHOR.email);
 
 let started = false;
+
+const world = tw.world();
+const settings = load(world, tw.storage());
+const t = makeTranslator(resolveLang(settings.language, tw.market()));
 
 function startScript() {
   if (started) return;
   started = true;
 
+  // The send time is arrival − travel time: without the travel time every number would be
+  // wrong by all of it. Say so instead of counting down to the wrong moment.
+  if (!(tw.attackDurationMs() > 0)) {
+    tw.errorMessage(t('noDuration'));
+    return;
+  }
+
   installResync();
 
-  const world = tw.world();
-  const settings = load(world, tw.storage());
   const persist = () => save(world, settings, tw.storage());
-  const t = makeTranslator(resolveLang(settings.language, tw.market()));
   initTabTitle(); // capture original title before the loop starts overwriting it
   setTabTitleEnabled(settings.tabTitle);
 
-  const queue = createQueue({ concurrency: 5, maxAttempts: 3 });
   const cues = createCues({ settings });
   const bar = createSnipeBar({ t, settings, cues, onPersist: persist });
-  const incomings = createIncomings({ queue, onPick: (arrivalMs) => bar.setArrival(arrivalMs) });
+  const incomings = createIncomings({ onPick: (arrivalMs) => bar.setArrival(arrivalMs) });
+
   const settingsPanel = createSettingsPanel({
     t,
     settings,
@@ -55,27 +67,30 @@ function startScript() {
   const host = tw.els.arrivalContainer();
   if (host) bar.mount(host);
 
-  // Planner / off-pack handoff: arrivalTimestamp (epoch ms) on the referrer (§11).
-  const ref = new URLSearchParams(document.referrer.split('?')[1] || '');
-  const arrivalTs = ref.get('arrivalTimestamp');
-  if (arrivalTs) bar.setArrival(parseInt(arrivalTs, 10));
+  // An off-pack / planner link (§11) was clicked on purpose: it wins over `remember` (and
+  // is the arrival kept while remember is ticked). Without one, remember's arrival.
+  const link = linkArrivalMs(document.referrer, tw.serverOffsetMs());
+  if (link != null) bar.setArrival(link);
+  else bar.restoreRemembered();
 
   incomings.init();
 }
 
-// Entry path 1: already on the confirm/rally screen.
-if (tw.els.arrivalContainer()) {
+// Running it again on the same page: the panel is already there, nothing to do.
+if (document.querySelector('.tt2-panel')) {
+  // already running
+} else if (tw.els.arrivalContainer()) {
+  // Entry path 1: already on the confirm screen.
   startScript();
+} else if (tw.screen() === 'map' && tw.els.dsBody()) {
+  // Entry path 2: an attack window opened from the map — watch for the arrival block.
+  const observer = new MutationObserver(() => {
+    if (tw.els.arrivalContainer()) {
+      observer.disconnect();
+      startScript();
+    }
+  });
+  observer.observe(/** @type {Node} */ (tw.els.dsBody()), { childList: true, subtree: true });
 } else {
-  // Entry path 2: attack window opens from the map — watch for the arrival block.
-  const body = tw.els.dsBody();
-  if (body) {
-    const observer = new MutationObserver(() => {
-      if (tw.els.arrivalContainer()) {
-        observer.disconnect();
-        startScript();
-      }
-    });
-    observer.observe(body, { childList: true, subtree: true });
-  }
+  tw.errorMessage(t('wrongPage'));
 }

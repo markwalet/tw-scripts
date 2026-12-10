@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import {
+  commandArrivals,
   parseEndtimeAttr,
   parseMsSubSpanText,
   combineArrivalMs,
@@ -95,4 +97,31 @@ test('sendCellEndtimeSecs: missing duration treated as 0', () => {
 
 test('sendCellEndtimeSecs: non-finite arrivalMs -> NaN', () => {
   assert.ok(Number.isNaN(sendCellEndtimeSecs(NaN, 400_000)));
+});
+
+const page = await readFile(new URL('./fixtures/timetool2/info-village-commands.html', import.meta.url), 'utf8');
+
+test('commandArrivals: the live enc1 rows — data-endtime + the grey ms from the OTHER cell', () => {
+  assert.deepEqual(commandArrivals(page), [
+    1796908373 * 1000 + 410, // "today at 13:12:53:410"
+    1796908373 * 1000 + 610, // same second, 200 ms later
+    1796913973 * 1000, // returning, ":000"
+  ]);
+});
+
+test('commandArrivals: every commands table in page order, nothing outside them', () => {
+  const row = (end, ms) =>
+    `<tr class="command-row"><td>x</td><td>today at …:<span class="grey small">${ms}</span></td><td><span class="widget-command-timer" data-endtime="${end}">0:01</span></td></tr>`;
+  const html = `<span class="timer" data-endtime="5">page timer</span>
+    <table class="commands-container"><tr><th>Own</th></tr>${row(100, '001')}</table>
+    <p class="grey small">999</p>
+    <table class="commands-container"><tr><th>Incoming</th></tr>${row(200, '002')}${row(300, '')}</table>`;
+  assert.deepEqual(commandArrivals(html), [100_001, 200_002, 300_000]);
+});
+
+test('commandArrivals: a row without data-endtime keeps its place as null', () => {
+  const html = `<table class="commands-container"><tr class="command-row"><td>landed</td></tr>
+    <tr class="command-row"><td><span data-endtime="7">x</span></td></tr></table>`;
+  assert.deepEqual(commandArrivals(html), [null, 7000]);
+  assert.deepEqual(commandArrivals('<p>no commands</p>'), []);
 });

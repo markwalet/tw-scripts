@@ -18,6 +18,7 @@ import {
   msPart,
 } from '../core/time-math.js';
 import { updateTabTitle } from './notify.js';
+import { keptArrival } from '../core/settings.js';
 
 /**
  * @param {{ t: (k:string)=>string, settings: import('../core/settings.js').Settings,
@@ -26,16 +27,17 @@ import { updateTabTitle } from './notify.js';
  */
 export function createSnipeBar({ t, settings, cues, onPersist }) {
   const durationMs = tw.attackDurationMs();
+  /** Server timezone: every time shown or typed is TW's server time, not the browser's. */
+  const offsetMs = tw.serverOffsetMs();
 
   const state = {
     /** @type {number|null} target arrival, epoch ms (ms-precise — no separate ms field) */
     arrivalMs: null,
-    remember: settings.remember,
   };
 
   let rafId = 0;
   let titleTimer = 0;
-  /** @type {'waiting'|'ready'|'idle'|null} previous bar state, for one-shot cue transitions */
+  /** @type {'waiting'|'ready'|'late'|'idle'|null} previous bar state, for one-shot cue transitions */
   let prevState = null;
   let firedSend = false;
 
@@ -61,18 +63,25 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
     if (s != null && s > server) cues.scheduleForSend(s - server);
   }
 
+  /** `remember` ticked: keep the current arrival for the next confirm screen. */
+  function keep() {
+    if (!settings.remember) return;
+    settings.rememberedArrival = state.arrivalMs;
+    onPersist();
+  }
+
   /** Recompute the target from the three input segments. */
   function applyParts(parts) {
-    state.arrivalMs = partsToArrivalMs(parts, { nowMs: now() });
+    state.arrivalMs = partsToArrivalMs(parts, { nowMs: now(), offsetMs });
     rescheduleCues();
-    onPersist();
+    keep();
   }
 
   function paint() {
     const server = now();
     const s = sendMs();
     const vm = barViewModel(server, s, s != null ? msPart(s) : 0);
-    Renderer.renderBar({ ...vm, clockText: formatClock(server) });
+    Renderer.renderBar({ ...vm, clockText: formatClock(server, offsetMs) });
 
     // Visual cue: fire once on green-window entry / send (audio is pre-scheduled in cues.js).
     if (vm.state === 'ready' && prevState !== 'ready') Renderer.cue({ kind: 'enter-green' });
@@ -95,7 +104,7 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
   function tickTitle() {
     const server = now();
     const s = sendMs();
-    updateTabTitle(s != null && server <= s ? formatTabCountdown(s - server) : '');
+    updateTabTitle(s != null && server <= s ? `${t('sendIn')}: ${formatTabCountdown(s - server)}` : '');
   }
 
   function loop() {
@@ -107,8 +116,8 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
   function reflectArrival() {
     if (state.arrivalMs == null) return;
     Renderer.reflectInputs({
-      date: formatDatePart(state.arrivalMs),
-      time: formatTimePart(state.arrivalMs),
+      date: formatDatePart(state.arrivalMs, offsetMs),
+      time: formatTimePart(state.arrivalMs, offsetMs),
       ms: msPart(state.arrivalMs),
     });
   }
@@ -130,7 +139,8 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
       applyParts(merged);
     },
     onRememberToggle(on) {
-      state.remember = on;
+      settings.remember = on;
+      settings.rememberedArrival = on ? state.arrivalMs : null;
       onPersist();
     },
     onOpenSettings() {
@@ -150,6 +160,23 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
       state.arrivalMs = arrivalMs;
       reflectArrival();
       rescheduleCues();
+      keep();
+    },
+    /**
+     * `remember`: fill the arrival kept on an earlier confirm screen, while it is still to
+     * come. One that has passed is dropped. @returns {boolean} filled
+     */
+    restoreRemembered() {
+      const kept = keptArrival(settings, now());
+      if (kept == null) {
+        if (settings.rememberedArrival != null) {
+          settings.rememberedArrival = null; // passed (or remember off): drop it
+          onPersist();
+        }
+        return false;
+      }
+      this.setArrival(kept);
+      return true;
     },
     mount(rootEl) {
       // Pre-fill the fields with the expected arrival (now + travel duration) as a
@@ -161,10 +188,10 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
       Renderer.mount(rootEl, {
         t,
         initialValues: {
-          date: formatDatePart(defaultArrival),
-          time: formatTimePart(defaultArrival),
+          date: formatDatePart(defaultArrival, offsetMs),
+          time: formatTimePart(defaultArrival, offsetMs),
           ms: 0,
-          remember: state.remember,
+          remember: settings.remember,
         },
         handlers,
       });
@@ -189,7 +216,7 @@ export function createSnipeBar({ t, settings, cues, onPersist }) {
       const submit = tw.els.confirmSubmit();
       if (submit) {
         submit.addEventListener('click', () => {
-          console.log('[timetool2] sent at', now() % 1000, 'ms');
+          console.log('[Send Timer] sent at', now() % 1000, 'ms');
           cancelAnimationFrame(rafId); // stop repainting once sent
           clearInterval(titleTimer);
           cues.cancel();

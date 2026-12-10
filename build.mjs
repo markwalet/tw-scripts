@@ -1,5 +1,5 @@
 // Build: bundle src/ into single, NON-minified, readable scripts (each one IIFE):
-//   dist/timetool2.js           (entry src/bootstrap.js)
+//   dist/send-timer.js          (timetool2, public name Send Timer; entry src/bootstrap.js)
 //   dist/package-planner.js     (entry src/package-planner/bootstrap.js)
 //   dist/build-planner.js       (entry src/package-planner/bootstrap-build.js)
 //   dist/warehouse-balancer.js  (entry src/package-planner/bootstrap-balance.js)
@@ -9,7 +9,7 @@
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
 //
 // timetool2's renderer is a BUILD-TIME swap (DESIGN.md §7). Choose with:
-//   node build.mjs --renderer=modern|native|minimal   (default: modern)
+//   node build.mjs --renderer=native|modern|minimal   (default: native, the one shipped)
 // This aliases the `@renderer` import to the chosen file. The planner has no renderer.
 
 import * as esbuild from 'esbuild';
@@ -20,7 +20,7 @@ import { dirname, resolve } from 'node:path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const watch = args.includes('--watch');
-const rendererArg = (args.find((a) => a.startsWith('--renderer=')) || '').split('=')[1] || 'modern';
+const rendererArg = (args.find((a) => a.startsWith('--renderer=')) || '').split('=')[1] || 'native';
 
 const VALID_RENDERERS = ['modern', 'native', 'minimal'];
 if (!VALID_RENDERERS.includes(rendererArg)) {
@@ -57,18 +57,30 @@ const common = {
 // The banner is the ONE block guaranteed to ship (esbuild strips most other comments
 // unpredictably). Keep each script's reviewer-facing "what/why" summary here, not in src.
 
+// Bundled flat inside our own wrapper, like the planner (see below).
 /** @type {import('esbuild').BuildOptions} */
-const timetool2 = {
+export const timetool2Options = {
   ...common,
+  format: 'esm',
   entryPoints: [resolve(__dirname, 'src/bootstrap.js')],
-  outfile: resolve(__dirname, 'dist/timetool2.js'),
+  outfile: resolve(__dirname, 'dist/send-timer.js'),
+  footer: { js: '})();' },
   banner: {
     js: [
-      `// timetool2 — TribalWars attack-timing aid (renderer: "${rendererArg}").`,
-      `// A timing AID only: it shows a countdown/bar and cues; it never auto-clicks or`,
-      `// submits an attack — every send is a manual click. Read-only network use (reads the`,
-      `// target's command list). No external calls beyond TribalWars itself.`,
-      `// Built from source; do not edit dist/ by hand. Design: DESIGN.md.`,
+      `// Send Timer — TribalWars attack-timing aid, for the attack confirmation screen.`,
+      `// Shows when to click "Send attack" so the attack lands at the arrival time you choose:`,
+      `// a bar that fills each second to the target millisecond, the send countdown, and a`,
+      `// "Send in" column on your commands to the target (click one to take its arrival).`,
+      `// A TIMING AID ONLY: it never clicks, submits or sends anything. Every attack is your`,
+      `// own click on the game's button; the script only reads the time when you click it.`,
+      `// Network: one read-only GET of the target's village page (your commands to it), to this`,
+      `// TribalWars world, through one queue of <= 5 requests/s. No external calls.`,
+      `// Optional, off until you switch them on: beeps 3-2-1 before the send moment, and the`,
+      `// countdown in the tab title. Settings are kept per world in this browser.`,
+      `// A ground-up rewrite inspired by Bottenkraker's TimeTool.`,
+      `// Built from source; do not edit dist/ by hand.`,
+      `(() => {`,
+      `"use strict";`,
     ].join('\n'),
   },
   // `@renderer` resolves to the chosen look. Everything else imports from `@renderer`,
@@ -172,7 +184,7 @@ export const troopsOptions = {
 };
 
 const builds = [
-  { name: `dist/timetool2.js (renderer: ${rendererArg})`, options: timetool2 },
+  { name: `dist/send-timer.js (renderer: ${rendererArg})`, options: timetool2Options },
   { name: 'dist/package-planner.js', options: plannerOptions },
   { name: 'dist/build-planner.js', options: buildPlannerOptions },
   { name: 'dist/warehouse-balancer.js', options: balancerOptions },
