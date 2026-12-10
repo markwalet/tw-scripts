@@ -41,7 +41,20 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
   247-village account at 0:30 it spent 95% of 6.6 s on packages it routed and undid as not
   the cheapest; with the budget 2.8 s, same 119 packages. A smaller budget loses packages
   (236 villages at 0:30: 1 M 80 of 85), 4 M kept the count on all six real cases measured.
-  The rest of the time is packages that turn out impossible (open).
+  The rest of the time is packages that turn out impossible:
+- **Trial first** (§5, 2026-12-10): near the end of a plan most attempts are impossible
+  (247 villages, 61 packages left at 0:30: 452 attempts, 71% of 4.7 s), nearly all on wood
+  (spread thin, its villages' merchants busy). After the first impossible one, the next
+  package first routes only the resource the last one failed on and undoes it; impossible
+  alone = impossible with the rest, so the full routing is skipped. Possible: routed exactly
+  as before (without the work budget the plans are identical; with it, the same package
+  count on all four captures). 4.8 s -> 2.4 s. Tried and dropped: routing the scarcest
+  resource first, stopping a costly attempt early, a supply-walking cost estimate, and a
+  free-supply cut check (never fires: the wood is there, its merchants are not).
+- **Scrolling** (2026-12-10): the card list lost its own scroll area (two vertical
+  scrollbars once the popup grew taller than the window) and the content is at most 560 px
+  but never wider than the popup's room (`max-width:100%`; TW's popup scrollbar takes 4 px,
+  which made the fixed 560 px scroll sideways). The scrollbar is now TW's own styled one.
 - **Settings simplified** (§6): the warehouse buffer (2%) and counting production until
   arrival (on) are no longer settings; old stored values are dropped. The settings are a
   form, always open, in two columns: what to plan (Max travel time, Villages: sender →
@@ -803,7 +816,11 @@ Approved: the version from `503cce9` (§0). The update to submit (`dist/package-
 > - Max travel time defaults to 0:15 (was no limit); a longer time gives more packages.
 > - Faster on large accounts: after about a second of fine-tuning which package is cheapest,
 >   the planner keeps every package that fits (a 247-village account: 6.6 s to 2.8 s, same
->   number of packages).
+>   number of packages); and once a package turns out impossible, the next ones are first
+>   tried with only the resource that ran out, so impossible packages are skipped early
+>   (same account later that day: 4.8 s to 2.6 s, same packages).
+> - One scrollbar: the card list no longer scrolls inside the popup, and the popup no longer
+>   scrolls sideways.
 > - An academy's own production counts until its last transport arrives, so it needs less.
 > - No card for a village only a few units short: its own production completes it.
 > - Incoming transports are read correctly when the game shows the amounts in a nested

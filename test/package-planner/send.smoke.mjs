@@ -229,6 +229,12 @@ async function driver(scenario) {
     await until(() => $$(scenario.nobles ? '.pp-summary' : '.pp-card').length);
     if (scenario.name === 'hold-enter') {
       check('desktop: the hold-Enter hint above the cards', /hold Enter/.test($$('.pp-hint')[0]?.textContent ?? ''));
+      // One scrollbar (the game's popup), and never wider than the room it leaves.
+      check('the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
+      check('the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
+      // One scrollbar (the game's popup), and never wider than the room it leaves.
+      check('the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
+      check('the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
       const cached = JSON.parse(localStorage.getItem('en1pp_config') || 'null');
       check('fetched config cached', cached && typeof cached.xml === 'string' && Math.abs(Date.now() - cached.at) < 60000, cached && cached.at);
     }

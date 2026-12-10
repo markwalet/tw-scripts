@@ -15,7 +15,7 @@ import { RES } from '../core/world-config.js';
 const LOCK_MS = 200;
 
 const CSS = `
-.pp-root{font:12px/1.4 Verdana,Arial,sans-serif;color:#000;width:min(560px,calc(100vw - 40px));box-sizing:border-box;overflow-wrap:anywhere}
+.pp-root{font:12px/1.4 Verdana,Arial,sans-serif;color:#000;width:min(560px,calc(100vw - 40px));max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 .pp-root *{box-sizing:border-box}
 .pp-root h3{margin:0 0 2px;font-size:14px}
 .pp-root .pp-intro{margin:0 0 4px}
@@ -30,7 +30,7 @@ const CSS = `
 .pp-root .pp-calc{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .pp-root .pp-calc .btn{flex:1;padding:6px}
 .pp-root .pp-hint{margin:0 0 4px}
-.pp-root .pp-cards{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.pp-root .pp-cards{display:flex;flex-direction:column;gap:6px}
 .pp-root .pp-card{background:#f4e4bc;border:1px solid #c1a264;padding:6px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
 .pp-root .pp-card>*{grid-column:1}
 .pp-root .pp-card>.btn{grid-column:2;grid-row:1/span 3;align-self:start}
@@ -44,7 +44,6 @@ const CSS = `
 .pp-root .pp-res{white-space:nowrap}
 .pp-root .pp-res .icon{margin-right:2px}
 .pp-mobile,.mobile .pp-root{width:100%}
-.pp-mobile .pp-cards,.mobile .pp-cards{max-height:none}
 .pp-mobile .pp-card,.mobile .pp-card,.pp-mobile .pp-row,.mobile .pp-row{grid-template-columns:minmax(0,1fr)}
 .pp-mobile .pp-card>.btn,.mobile .pp-card>.btn,.pp-mobile .pp-row>.btn,.mobile .pp-row>.btn{grid-column:1;grid-row:auto}
 .pp-mobile .btn,.mobile .pp-root .btn{min-height:40px}
