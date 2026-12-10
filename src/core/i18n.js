@@ -33,7 +33,7 @@ const STRINGS = {
     copied: 'Copied',
     pasteSettings: 'Paste copied settings here',
     noDuration: 'Send Timer: the travel time on this page could not be read, so it cannot show when to send.',
-    wrongPage: 'Send Timer works on the attack confirmation screen: Rally point › target and troops › Attack.',
+    wrongPage: 'Send Timer works on the attack confirmation: open it (Rally point or map › target and troops › Attack), then run Send Timer.',
   },
   nl: {
     snipeTime: 'snipe tijd',
@@ -61,7 +61,7 @@ const STRINGS = {
     copied: 'Gekopieerd',
     pasteSettings: 'Plak hier gekopieerde instellingen',
     noDuration: 'Send Timer: de looptijd op deze pagina kon niet worden gelezen, dus de verstuurtijd is onbekend.',
-    wrongPage: 'Send Timer werkt op het bevestigingsscherm: Verzamelplaats › doel en troepen › Aanvallen.',
+    wrongPage: 'Send Timer werkt op de aanvalsbevestiging: open die (Verzamelplaats of kaart › doel en troepen › Aanvallen) en start Send Timer dan.',
   },
   // de: { ... }  // stub — falls back to en per-key until filled
 };

@@ -28,9 +28,6 @@ export function errorMessage(msg) {
 /** Current world id, e.g. "nl123" — used to namespace per-world storage. */
 export const world = () => String(w.game_data?.world ?? 'unknown');
 
-/** The current screen, e.g. "place" or "map". */
-export const screen = () => String(w.game_data?.screen ?? '');
-
 /** Base link for background fetches, e.g. info_village pages. */
 export const linkBasePure = () => base.linkBase();
 
@@ -98,8 +95,6 @@ export const els = {
   commandForm: () => document.getElementById('command-data-form'),
   /** The submit button ("Aanvallen"). We only LISTEN to it — never click it. */
   confirmSubmit: () => document.getElementById('troop_confirm_submit'),
-  /** Map body — observed to detect an attack window opening from the map. */
-  dsBody: () => document.getElementById('ds_body'),
   /** Server time <p> (fallback display parsing only; prefer serverNow()). */
   serverTime: () => document.getElementById('serverTime'),
   /** Every commands table inside fetched info_village HTML (own commands, incomings, …). */

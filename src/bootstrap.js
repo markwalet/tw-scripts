@@ -1,6 +1,6 @@
 // bootstrap.js — entry point. Registers with TW, detects the page, wires modules, starts.
-// Mirrors the original's two entry paths: run immediately on the rally/confirm screen, or
-// wait via a MutationObserver when an attack window opens from the map (DESIGN.md §1/§4).
+// Runs where an attack confirmation is open: the rally point's, or the one in the map's
+// command window (run it once that is open). Anywhere else it says where it works.
 
 import * as tw from './adapter/tw.js';
 import { installResync } from './adapter/clock.js';
@@ -19,16 +19,11 @@ const AUTHOR = { name: 'markwalet', email: 'scripts@tw-tracker.net' };
 
 tw.register('Send Timer', true, AUTHOR.name, AUTHOR.email);
 
-let started = false;
-
 const world = tw.world();
 const settings = load(world, tw.storage());
 const t = makeTranslator(resolveLang(settings.language, tw.market()));
 
 function startScript() {
-  if (started) return;
-  started = true;
-
   // The send time is arrival − travel time: without the travel time every number would be
   // wrong by all of it. Say so instead of counting down to the wrong moment.
   if (!(tw.attackDurationMs() > 0)) {
@@ -80,17 +75,7 @@ function startScript() {
 if (document.querySelector('.tt2-panel')) {
   // already running
 } else if (tw.els.arrivalContainer()) {
-  // Entry path 1: already on the confirm screen.
   startScript();
-} else if (tw.screen() === 'map' && tw.els.dsBody()) {
-  // Entry path 2: an attack window opened from the map — watch for the arrival block.
-  const observer = new MutationObserver(() => {
-    if (tw.els.arrivalContainer()) {
-      observer.disconnect();
-      startScript();
-    }
-  });
-  observer.observe(/** @type {Node} */ (tw.els.dsBody()), { childList: true, subtree: true });
 } else {
   tw.errorMessage(t('wrongPage'));
 }

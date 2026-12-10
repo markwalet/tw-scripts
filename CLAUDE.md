@@ -202,8 +202,8 @@ Everything is wired and was checked on a live enc1 page (DESIGN.md "Verified on 
 page"): server-time clock, click-to-fill with ms, "Send in" column, remember, beeps (off by
 default), settings copy/import, wrong-page message. `test/timetool2-bundle-audit.test.js`
 guards what reviewers read (no external calls, one queued GET, never clicks/submits/sends,
-banner). Submission text: DESIGN.md "Script Library / forum submission". Not yet seen live:
-an attack window from the map, the planner/off-pack hand-off, mobile.
+banner). Submission text: DESIGN.md "Script Library / forum submission". Runs where a confirmation
+is open (rally point, or the map's command window). Not yet seen live: sitting, mobile.
 
 ## Agent skills
 

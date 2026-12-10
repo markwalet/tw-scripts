@@ -367,6 +367,10 @@ pain, which lowers the stakes on manual entry:
 ---
 
 ## Open / deferred
+- **Dropped (2026-12-10): waiting on the map.** The original, run on the map, waited for a
+  confirmation to open over it. Not needed: run with the map's confirmation already open,
+  the normal start finds `#date_arrival` there (checked live). Without one open, the map
+  gets the wrong-page message like anywhere else.
 - Post-v1: reaction-latency spike (§10).
 - Fill/proofread additional language tables (`de`, …) as contributors provide them.
 - The copied "Arrives in" column does not tick (TW's timers are left alone, §5).
@@ -403,11 +407,12 @@ the same as the approved planner).
 - `remember` restores the arrival on the next confirm screen; Shift+↑ on a segment;
   beeps 3-2-1 + "now"; settings copy → paste → import (popup redraws); wrong page → TW's
   error message.
+- The map's command window: *Attack* there opens a confirmation in the same window (it
+  does not send); run with it open, the panel appears there.
 - Off-pack hand-off (§11): a link made as off-pack makes it, in a UTC+1 browser, planned
   14:54:00 server time → the panel showed 14:54:00 and the right "Send in".
 
 Still unverified:
-- An attack window opened from the map (entry path 2: the observer on `#ds_body`).
 - Sitting (`&t=`, shared with the planner, where it is verified).
 - Mobile.
 
@@ -418,7 +423,7 @@ The file to submit: `dist/send-timer.js` (`npm run build`, renderer native). Des
 
 ```
 [b]Send Timer[/b] — attack-timing aid
-Helps you click [i]Send attack[/i] at the right moment, so your attack lands at the arrival time you choose, to the millisecond. Run it from the quickbar on the attack confirmation screen (Rally point › target and troops › Attack).
+Helps you click [i]Send attack[/i] at the right moment, so your attack lands at the arrival time you choose, to the millisecond. Run it from the quickbar once the attack confirmation is open (Rally point or map › target and troops › Attack).
 
 [b]What it shows[/b]
 [list]
