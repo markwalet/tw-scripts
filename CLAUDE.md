@@ -13,7 +13,7 @@ TribalWars scripts. Four of them live here:
   update #2260 and the AM Resource Planner #2262 were rejected 2026-12-10 (held Enter,
   automatic read retries) and fixed 2026-12-18: **one Enter press = one action** (key
   repeats cancelled until released), **no automatic retry** (`maxAttempts: 1`, a failed
-  read shows Retry). Don't bring either back. Submission texts: DESIGN-package-planner.md
+  read shows Retry). Both resubmitted 2026-12-18, awaiting review. Don't bring either back. Submission texts: DESIGN-package-planner.md
   "Script Library / forum submission".
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
   villages / supporting others / on the way / returning, support grouped by player, tribe or village

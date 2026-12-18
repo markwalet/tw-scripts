@@ -854,7 +854,9 @@ Result on #13: all pass. Click lock 200 ms + one request per click: `send.smoke.
   held and require a new key press. Also replace automatic read retries with manual Retry."
 
 Fixed 2026-12-18 (§7, Review audit): one Enter press = one card, a failed read shows a
-Retry button, nothing retried automatically. #2139 already let a held Enter walk the list
+Retry button, nothing retried automatically. Tested live on enc1 (held Enter = one card,
+Offline = Retry, nothing read by itself). **Both resubmitted 2026-12-18** as new revisions
+(built from PR #24), with the descriptions and change logs below; awaiting review. #2139 already let a held Enter walk the list
 and retried a failed read once; it was approved like that. FarmGod (NL Library,
 `FarmGod_208446.js`, registered to `nl.tribalwars@coma.innogames.de`) still sends a farm on
 every Enter keydown, key repeats included, and retries reads up to 3 times (twLib).
