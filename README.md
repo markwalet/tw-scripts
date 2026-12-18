@@ -90,7 +90,7 @@ From the same source, with the same rules and its own settings
 (`dist/warehouse-balancer.js`): moves surplus out of villages whose warehouse fills up
 before your next run (setting, default 8:00).
 
-## TW Tracker Link (not submitted yet)
+## TW Tracker Link (submitted 2026-12-18, awaiting review)
 
 A quickbar link to the matching page on [tw-tracker.net](https://tw-tracker.net)
 (`dist/tw-tracker-link.js`). One click opens one new tab:
