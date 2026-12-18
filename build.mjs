@@ -87,6 +87,9 @@ const plannerRules = [
   `// "Request resources"; one transport per click in the fallback), only when you click`,
   `// it. One request at a time: buttons lock after a click until the game answered (at`,
   `// least 200 ms); nothing is retried, repeated, stored, minted or trained automatically.`,
+  `// Enter on a button acts once per key press: holding it sends nothing more (key repeats`,
+  `// are ignored until Enter is released). A failed read is never retried by itself: it`,
+  `// shows a Retry button (one click = one new try; the queue makes one attempt per request).`,
 ];
 
 /**

@@ -85,10 +85,14 @@ export function runPlanner({ mode, modeView, plan }) {
    */
   const totalsOf = (villages) => RES.map((k) => villages.reduce((sum, v) => sum + v[k], 0));
 
-  /** @param {unknown} err */
-  function fail(err) {
+  /**
+   * A read failed: show it with a Retry button. Nothing is read again by itself; Retry runs
+   * `again` (what failed) once per click.
+   * @param {unknown} err @param {() => void} again
+   */
+  function fail(err, again) {
     console.error(`[${name}]`, err);
-    popup.render({ status: 'error' });
+    popup.render({ status: 'error', retry: () => { if (!busy) again(); } });
   }
 
   /**
@@ -115,28 +119,22 @@ export function runPlanner({ mode, modeView, plan }) {
   }
 
   /**
-   * Read the world config and check the preconditions. True = ready to calculate. When it
-   * fails (e.g. the config request), the error shows with the Calculate button, which runs
-   * this again first.
+   * Read the world config and check the preconditions. True = ready to calculate; throws
+   * when the config can't be read (the caller shows it with Retry).
    */
   async function start() {
     config = null;
     popup.render({ status: 'starting' });
-    try {
-      if (refused(null)) return false; // before any request
-      const { xml, cached } = await tw.worldConfigXml();
-      const parsed = parseWorldConfig(xml);
-      // Only a fresh fetch is stored: re-storing a cache read would renew its day forever.
-      if (!cached && !parsed.warnings.length) tw.cacheWorldConfig(xml);
-      // Coin worlds have no packages: only the Noble Package Planner refuses them.
+    if (refused(null)) return false; // before any request
+    const { xml, cached } = await tw.worldConfigXml();
+    const parsed = parseWorldConfig(xml);
+    // Only a fresh fetch is stored: re-storing a cache read would renew its day forever.
+    if (!cached && !parsed.warnings.length) tw.cacheWorldConfig(xml);
+    // Coin worlds have no packages: only the Noble Package Planner refuses them.
     if (refused(mode === 'packages' ? parsed.gold : null)) return false;
-      config = parsed;
-      popup.render({ status: 'ready' });
-      return true;
-    } catch (err) {
-      fail(err);
-      return false;
-    }
+    config = parsed;
+    popup.render({ status: 'ready' });
+    return true;
   }
 
   /** Bumped by every Calculate: totals read for the opening screen must not replace a plan. */
@@ -202,12 +200,19 @@ export function runPlanner({ mode, modeView, plan }) {
         render: popup.render, afterPaint, totals: totalsOf(villages), production: productionOf(buildings),
       });
     } catch (err) {
-      fail(err);
+      fail(err, calculate);
     } finally {
       busy = false;
     }
   }
 
-  busy = true;
-  start().then((ok) => { if (ok) showTotals(); }).finally(() => { busy = false; });
+  /** Opening the popup: the world config, then the opening screen's totals. */
+  function open() {
+    busy = true;
+    start()
+      .then((ok) => { if (ok) showTotals(); }, (err) => fail(err, open))
+      .finally(() => { busy = false; });
+  }
+
+  open();
 }

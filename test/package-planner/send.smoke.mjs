@@ -5,19 +5,22 @@
 //   npm run build && node test/package-planner/send.smoke.mjs
 //   (SMOKE_ONLY=build-nl,build-no-am to run some; SMOKE_SHOTS=<dir> for a screenshot of each)
 // Checks: lock ~200 ms, sent card moves to the bottom (list keeps its length), focus moves
-// to the next button (holding Enter = repeated clicks on the focused button), one request
+// to the next button, Enter acts once per key press (repeats cancelled until released), one request
 // per click, the failure path and the fallback. #19: a game error fails only its card (its
 // own village-by-village rows, the other cards keep sending); bot protection, an HTTP error
 // or no answer stop everything; one-at-a-time = no request while another is pending.
 // mobile-sitter: TW mobile + sitting, 360 px wide window, TW-like Dialog stub: no horizontal
 // scroll, send buttons on screen and tap-sized, no auto-focus, `&t=` on every own GET.
 // Review fixes: TribalWars.post throwing is never re-sent; an open settings input survives re-renders;
-// a cached config keeps its time; a failed start retries on Calculate; two runs share 5/s.
+// a cached config keeps its time; two runs share 5/s. 2026-12-18 (Script Library review): a
+// failed read is never retried by itself, only by its Retry button (config-fails at the
+// start, trader-fails during a plan).
 // #16 (stubbed game with real per-source stock): precheck = after a successful answer the
 // next card whose source the game reports short is trimmed/marked before its send;
 // failure-record = a game refusal marks only its card, the rest keep sending; fallback-precheck = the fallback list after a
 // failure leaves out a source the game reports short.
-// Review fixes 3: game-error-twice = after a game error focus stays put, a second one in a
+// Review fixes 3: game-error-twice = two game errors in a row each fail only their card
+// (2026-12-18: no stop for that any more, every send is its own key press); (was: a second one in a
 // row stops everything; recalc-pending = Recalculate waits for the pending answer and a
 // captcha still stops the next plan; fallback-recheck = open rows are rebuilt after every
 // answer, no row while a request is pending; map-send-left = a map_send answer without
@@ -67,7 +70,7 @@ function stubs(fx, scenario) {
   window.game_data = { world: 'en1', market: scenario.market ?? 'en', device: mobile ? 'mobile' : 'desktop', majorVersion: '9', link_base_pure: '/game.php?village=101&screen=',
     player: { id: 1, sitter: mobile ? '7' : '0' }, features: { Premium: { active: true } } };
   window.UI = { SuccessMessage() {}, ErrorMessage() {} };
-  if (scenario.name === 'hold-enter') {
+  if (scenario.name === 'enter-key') {
     // TW's own tooltips: UI.ToolTip takes the titles over (as its jQuery plugin does).
     window.__tips = [];
     window.jQuery = (n) => ({ find: (sel) => [...n.querySelectorAll(sel)] });
@@ -100,11 +103,16 @@ function stubs(fx, scenario) {
   }
   window.__getTimes = [];
   let configFails = scenario.configFails || 0;
+  let traderFails = scenario.traderFails || 0;
   window.fetch = async (url) => {
     window.__gets.push(String(url));
     window.__getTimes.push(performance.now());
     if (url.includes('get_config') && configFails > 0) {
       configFails -= 1;
+      return { ok: false, status: 500, text: async () => '' };
+    }
+    if (url.includes('mode=trader') && traderFails > 0) {
+      traderFails -= 1;
       return { ok: false, status: 500, text: async () => '' };
     }
     const text = url.includes('get_config') ? fx.config : url.includes('get_building_info') ? fx.buildinfo
@@ -177,7 +185,7 @@ async function driver(scenario) {
   const sendButtons = () => $$('.pp-card button.pp-send');
   try {
     await until(() => $$('.pp-calc button').length && !$$('.pp-calc button')[0].disabled);
-    if (scenario.name === 'hold-enter') {
+    if (scenario.name === 'enter-key') {
       // The opening screen reads the Production overview once and shows the totals.
       await until(() => /Total in your villages:/.test(document.querySelector('.pp-root')?.textContent ?? ''));
       check('opening screen: total resources before any plan', /Total in your villages: [\d.]+ [\d.]+ [\d.]+/.test(document.querySelector('.pp-root').textContent));
@@ -192,10 +200,28 @@ async function driver(scenario) {
     }
     if (scenario.configFails) {
       await until(() => $$('.pp-error').length);
-      check('config fetch failed: error shown with the plan button', $$('.pp-error').length === 1 && $$('.pp-calc button').length === 1);
+      const configGets = () => window.__gets.filter((u) => u.includes('get_config')).length;
+      check('config read failed: the error shows with a Retry button', $$('.pp-error button.pp-retry').length === 1 && /reading your villages/.test($$('.pp-error')[0].textContent));
+      await sleep(1500);
+      check('nothing read again by itself', configGets() === 1, window.__gets);
+      $$('button.pp-retry')[0].click();
+      await until(() => !$$('.pp-error').length && /Total in your villages:/.test(document.querySelector('.pp-root')?.textContent ?? ''));
+      check('Retry: one more read, then the opening screen', configGets() === 2, window.__gets);
       $$('.pp-calc button')[0].click();
       await until(() => $$('.pp-card').length);
-      check('Calculate retries the start and plans', $$('.pp-card').length >= 3 && window.__gets.filter((u) => u.includes('get_config')).length === 3, window.__gets);
+      check('and the plan works', $$('.pp-card').length >= 3 && configGets() === 2, window.__gets);
+      throw 'done';
+    }
+    if (scenario.traderFails) {
+      $$('.pp-calc button')[0].click();
+      await until(() => $$('.pp-error').length);
+      const traderGets = () => window.__gets.filter((u) => u.includes('mode=trader')).length;
+      check('a read during the plan failed: error with Retry, no cards', $$('button.pp-retry').length === 1 && !$$('.pp-card').length);
+      await sleep(1500);
+      check('the failed read is not repeated by itself', traderGets() === 1, window.__gets.filter((u) => u.includes('mode=trader')));
+      $$('button.pp-retry')[0].click();
+      await until(() => $$('.pp-card').length);
+      check('Retry plans again (one more read of each overview)', traderGets() === 2 && $$('.pp-card').length >= 3, window.__gets.length);
       throw 'done';
     }
     if (scenario.twice) {
@@ -209,11 +235,11 @@ async function driver(scenario) {
     }
     check('one plan button, the script\'s own', $$('.pp-calc button').length === 1 && $$(`.pp-calc-${scenario.script ?? 'packages'}`).length === 1, $$('.pp-calc button').map((b) => b.className));
     // The settings start folded (2026-12-10): open them where a check reads the form.
-    if (['hold-enter', 'settings-focus', 'groups', 'build-mode', 'balance-mode'].includes(scenario.name)) {
+    if (['enter-key', 'settings-focus', 'groups', 'build-mode', 'balance-mode'].includes(scenario.name)) {
       check('settings folded at first, the bar shows them in one line', $$('.pp-form')[0].offsetParent === null && /max \d+:\d\d|no travel limit/.test($$('.pp-sethead')[0].textContent), $$('.pp-sethead')[0].textContent);
       $$('.pp-sethead')[0].click();
     }
-    if (!scenario.script && scenario.name === 'hold-enter') {
+    if (!scenario.script && scenario.name === 'enter-key') {
       const labels = $$('.pp-form .pp-l').map((l) => l.textContent);
       check('desktop: settings open without a click, the planner\'s rows only', labels.join('|') === 'Max travel time|Villages|Nobles to plan for|Reserve resources|Reserve merchants', labels);
       const [plan, home] = $$('.pp-form .pp-col');
@@ -233,8 +259,8 @@ async function driver(scenario) {
     }
     $$('.pp-calc button')[0].click();
     await until(() => $$(scenario.nobles || scenario.noAm ? '.pp-summary' : '.pp-card').length);
-    if (scenario.name === 'hold-enter') {
-      check('desktop: the hold-Enter hint above the cards', /hold Enter/.test($$('.pp-hint')[0]?.textContent ?? ''));
+    if (scenario.name === 'enter-key') {
+      check('desktop: the Enter hint above the cards, one press per card', $$('.pp-hint')[0]?.textContent === 'Tip: press Enter to send the next card.', $$('.pp-hint')[0]?.textContent);
       // One scrollbar (the game's popup), and never wider than the room it leaves.
       check('the card list has no scrollbar of its own', getComputedStyle($$('.pp-cards')[0]).overflowY === 'visible');
       check('the content is never wider than its container', getComputedStyle($$('.pp-root')[0]).maxWidth === '100%');
@@ -244,7 +270,7 @@ async function driver(scenario) {
     if (scenario.throwAt) {
       await sleep(300);
       sendButtons()[0].click();
-      await sleep(1000); // the queue's retry would come >= 200 ms later
+      await sleep(1000); // a second attempt would come >= 200 ms later
       check('TribalWars.post throwing: tried once, never re-sent', window.__posts.length === 1, window.__posts.length);
       const err = $$('.pp-error').map((e) => e.textContent).join(' ');
       check('TribalWars.post throwing: failure shown, nothing more to send', err.length > 0 && sendButtons().length === 0, err);
@@ -259,12 +285,12 @@ async function driver(scenario) {
       check('after one game error the other cards stay usable', sendButtons().length > 0 && !$$('.pp-root > div > .pp-error').length, sendButtons().length);
       sendButtons()[0].click(); // #3, a deliberate click: game error again
       await sleep(300);
-      const box = $$('.pp-error').map((e) => e.textContent).join(' ');
-      check('two game errors in a row stop all sending, refresh and run again', sendButtons().length === 0 && $$('.pp-card:not(.pp-done)').length === 0
-        && /twice in a row/.test(box) && /refresh the page and run the script again/.test(box), box);
-      check('no fallback offered once stopped', $$('button.pp-fallback').length === 0);
-      $$('.pp-card button').forEach((b) => b.click());
-      check('nothing more posted', window.__posts.length === 3, window.__posts.length);
+      // 2026-12-18: no stop after two in a row any more (each send is its own key press or click).
+      check('a second game error in a row fails only its card too', sendButtons().length > 0 && !$$('.pp-root > div > .pp-error').length
+        && $$('button.pp-fallback').length === 2, { left: sendButtons().length, fallbacks: $$('button.pp-fallback').length });
+      sendButtons()[0].click(); // #4 ok
+      await sleep(300);
+      check('the next click sends', window.__posts.length === 4, window.__posts.length);
       throw 'done';
     }
     if (scenario.name === 'recalc-pending') {
@@ -291,7 +317,7 @@ async function driver(scenario) {
       await sleep(300); // the ~200 ms lock is over, the answer is not
       check('buttons stay locked while a request is pending', sendButtons().length === before.length - 1 && sendButtons().every((b) => b.disabled), sendButtons().map((b) => b.disabled));
       sendButtons().forEach((b) => b.click());
-      document.activeElement?.click?.(); // holding Enter
+      document.activeElement?.click?.(); // another click
       check('no request posted while another is pending', window.__posts.length === 1, window.__posts.length);
       await sleep(900);
       check('next button unlocks once the answer arrived, and takes focus', sendButtons().every((b) => !b.disabled)
@@ -326,8 +352,8 @@ async function driver(scenario) {
         { innerWidth, scrollWidth: doc.scrollWidth, wide: $$('.pp-root, .pp-root *').filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className) });
       const rects = sendButtons().map((b) => b.getBoundingClientRect());
       check('send buttons on screen and tap-sized', rects.length >= 3 && rects.every((r) => r.left >= 0 && r.right <= innerWidth && r.height >= 36), rects.map((r) => [r.left, r.right, r.height]));
-      check('no auto-focus on mobile (tap, no Enter-hold)', !document.activeElement?.classList.contains('pp-send'));
-      check('mobile: no hold-Enter hint', !$$('.pp-hint').length);
+      check('no auto-focus on mobile (tap only)', !document.activeElement?.classList.contains('pp-send'));
+      check('mobile: no Enter hint', !$$('.pp-hint').length);
       const [plan, home] = $$('.pp-form .pp-col');
       check('mobile: one column (what stays home under what to plan)', home.getBoundingClientRect().top >= plan.getBoundingClientRect().bottom);
       await sleep(300);
@@ -510,12 +536,26 @@ async function driver(scenario) {
     check('unlocked after ~200 ms', sendButtons().every((b) => !b.disabled));
     check('focus moved to the next card', document.activeElement === sendButtons()[0] && document.activeElement.closest('.pp-card').getAttribute('data-village') === before[1]);
 
-    if (scenario.name === 'hold-enter') {
-      // Key repeat on the focused button ~30/s for 1 s.
+    if (scenario.name === 'enter-key') {
+      // One key press = one action: the popup cancels Enter's key repeats (a held key) and any
+      // Enter before the last one was released; a new press goes through to the button.
+      const key = (type, repeat = false) => {
+        const e = new KeyboardEvent(type, { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        (document.activeElement || document.body).dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      key('keyup');
+      check('Enter: a new press goes through', key('keydown') === false);
+      check('Enter held: its key repeats are cancelled', key('keydown', true) === true && key('keydown', true) === true);
+      check('Enter not released (no repeat flag): cancelled too', key('keydown') === true);
+      key('keyup');
+      check('released, then pressed again: goes through', key('keydown') === false);
+      key('keyup');
+      // Rapid clicks on the focused button ~30/s for 1 s: the lock still allows ≤ 1 request per 200 ms.
       for (let t = 0; t < 1000; t += 33) { document.activeElement?.click?.(); await sleep(33); }
       await sleep(300);
       const posts = window.__posts.map((x) => String(x.params.village));
-      check('holding Enter walks down the list, ≤ 1 request per 200 ms', posts.length >= 4 && posts.length <= 7, posts);
+      check('rapid clicks walk down the list, ≤ 1 request per 200 ms', posts.length >= 4 && posts.length <= 7, posts);
       check('each target requested once, in list order', new Set(posts).size === posts.length && posts.every((v, i) => v === before[i]), { posts, before });
     }
 
@@ -530,11 +570,10 @@ async function driver(scenario) {
         const failed = $$(`.pp-card[data-village="${before[1]}"]`)[0];
         check('failed card shows ✗ Failed and the game\'s message', failed.textContent.includes('✗ Failed') && failed.textContent.includes('Not enough merchants'), failed.textContent);
         check('other cards stay usable', sendButtons().length === before.length - 2 && sendButtons().every((b) => !b.disabled), sendButtons().length);
-        // Changed 2026-12-06: one game error no longer stops a held Enter (two in a row do).
-        check('focus moves on after one game error', !!document.activeElement?.classList.contains('pp-send'), document.activeElement?.outerHTML);
-        document.activeElement?.click?.(); // still holding Enter: the next card sends
+        check('focus moves on after a game error', !!document.activeElement?.classList.contains('pp-send'), document.activeElement?.outerHTML);
+        document.activeElement?.click?.(); // the next Enter press: the next card sends
         await sleep(300);
-        check('holding Enter sends the next card', window.__posts.length === n + 1 && String(window.__posts[n].params.village) === before[2]
+        check('the next press sends the next card', window.__posts.length === n + 1 && String(window.__posts[n].params.village) === before[2]
           && $$(`.pp-card[data-village="${before[2]}"]`)[0].textContent.includes('✓ Sent'), window.__posts.map((p) => p.params.village));
         const fb = $$('button.pp-fallback');
         check('fallback offered on the failed card only', fb.length === 1 && fb[0].closest('.pp-card').getAttribute('data-village') === before[1], fb.length);
@@ -565,7 +604,7 @@ async function driver(scenario) {
 
 // ---- runner -----------------------------------------------------------------------------
 const scenarios = [
-  { name: 'hold-enter' },
+  { name: 'enter-key' },
   { name: 'game-error', failAt: 2, kind: 'game' },
   { name: 'captcha', failAt: 2, kind: 'captcha' },
   { name: 'http-error', failAt: 2, kind: 'http' },
@@ -577,7 +616,8 @@ const scenarios = [
   { name: 'one-at-a-time', slowAt: 1, slowKind: 'ok' },
   { name: 'settings-focus' },
   { name: 'config-cache' },
-  { name: 'config-fails', configFails: 2 },
+  { name: 'config-fails', configFails: 1 },
+  { name: 'trader-fails', traderFails: 1 },
   { name: 'run-twice', twice: true },
   { name: 'build-mode', script: 'build' },
   { name: 'build-nl', script: 'build', market: 'nl' },

@@ -4,6 +4,8 @@
 // TW-specific calls (showing the dialog) come in through `deps`, from the adapter.
 // Mobile (TW's mobile site, or TW's Dialog `mobile` class below 500 px): full width,
 // one-column cards with a full-width tap-sized send button, no auto-focus.
+// Enter: one key press = one action. A held Enter's key repeats are ignored, so the next
+// card needs Enter released and pressed again (Script Library review, 2026-12-18).
 
 import { h, injectStyle } from '../../shared/dom.js';
 import { fill, plural } from '../core/i18n.js';
@@ -11,7 +13,7 @@ import { fmt, hm, hms } from '../core/plan-view.js';
 import { requestPayload, transportPayload, fallbackRows, leftAfter, checkCard } from '../core/send.js';
 import { RES } from '../core/world-config.js';
 
-/** Click lock after each send (approved-scripts pattern): holding Enter = one send per lock. */
+/** Click lock after each send (approved-scripts pattern). */
 const LOCK_MS = 200;
 
 const CSS = `
@@ -78,7 +80,7 @@ const CSS = `
  *   | { status: 'loading' }
  *   | { status: 'calculating' }
  *   | { status: 'refused', reason: string }
- *   | { status: 'error' }
+ *   | { status: 'error', retry: () => void }
  *   | { status: 'done', mode?: Mode, targetSeconds?: number, plan: PlanView | BuildPlanView | BalancePlanView, detail: { merchants: number, academies?: number, managed?: number, villages: number },
  *       target: { x: number, stored: number, packages: number, missing: number } | null, warnings: string[],
  *       transports: Transport[], cost: number[], limits: { reserve: number[], keepMerchants: number },
@@ -92,7 +94,7 @@ const CSS = `
 /** @typedef {import('../core/send.js').Left} Left */
 /** @typedef {ReturnType<typeof checkCard>} Check */
 /** What a click sends, kept for the failure record. @typedef {{ action: 'call' | 'map_send', target: number, planned: Transport[], sent: Transport[] }} Req */
-/** What ended all sending: a failure that is not one card's, or the game refusing twice in a row. @typedef {Exclude<Outcome, { ok: true }> | { ok: false, reason: 'repeated', message: string }} Stop */
+/** What ended all sending: a failure that is not one card's. @typedef {Exclude<Outcome, { ok: true }>} Stop */
 
 /**
  * @param {{
@@ -127,14 +129,11 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
   const fresh = () => ({ status: new Map(), errors: new Map(), rows: new Map(), locked: false, left: new Map(), checks: new Map() });
   let send = fresh();
   /**
-   * What ended all sending (bot protection, HTTP error, no answer, unavailable, or two game
-   * errors in a row: something the game refuses whatever is sent, e.g. a stale session).
-   * For the popup's lifetime, whichever plan's request it came from: the player refreshes.
+   * What ended all sending (bot protection, HTTP error, no answer, unavailable). For the
+   * popup's lifetime, whichever plan's request it came from: the player refreshes.
    * @type {Stop | null}
    */
   let stop = null;
-  /** Game errors in a row (any success resets it); the second stops everything. */
-  let gameErrors = 0;
   /** Requests waiting for an answer, across plans: strictly one at a time (spec §7). */
   let inFlight = 0;
   /** Buttons stay disabled until the lock is over AND the previous answer has arrived. */
@@ -150,10 +149,8 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
    * One click = one request, and strictly one at a time: the next button unlocks once the
    * answer has arrived and LOCK_MS has passed, whichever is later, so each pre-check uses
    * the game's latest numbers. The item moves to the bottom at once (list keeps its height,
-   * so TW's centred dialog doesn't jump); then focus goes to the next button, so holding
-   * Enter walks down the list, also past one game error (live, enc1 2026-12-06: "not enough
-   * resources" right after troops were queued must not stop a held Enter); two in a row
-   * stop everything.
+   * so TW's centred dialog doesn't jump); then focus goes to the next button, also after a
+   * game error, so the next card is one new Enter press away.
    * @param {number | string} key @param {Req} req
    */
   function click(key, req) {
@@ -168,9 +165,7 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
     post(req.action, req.action === 'call' ? req.target : req.sent[0].from, payload).then((o) => {
       inFlight -= 1;
       // A failure that ends all sending applies whichever plan sent it.
-      if (o.ok) gameErrors = 0;
-      else if (o.reason !== 'game') stop ??= o;
-      else if (++gameErrors >= 2) stop ??= { ok: false, reason: 'repeated', message: o.message };
+      if (!o.ok && o.reason !== 'game') stop ??= o;
       if (s === send) {
         if (o.ok) {
           // No green box (2026-12-10, the player's choice): the card says ✓ Sent itself.
@@ -268,7 +263,7 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
   function failureBox() {
     const f = stop;
     if (!f) return null;
-    const text = f.reason === 'http' || f.reason === 'repeated' ? fill(t(f.reason === 'http' ? 'failHttp' : 'failRepeated'), { message: f.message })
+    const text = f.reason === 'http' ? fill(t('failHttp'), { message: f.message })
       : t(f.reason === 'botProtect' ? 'failBotProtect' : f.reason === 'timeout' ? 'failTimeout' : 'failUnavailable');
     return h('div', { className: 'pp-error', text });
   }
@@ -345,7 +340,7 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
         ? h('ul', { className: 'pp-warn', title: t('warnings') }, v.warnings.map((w) => h('li', { text: `⚠ ${w}` })))
         : null,
       failureBox(),
-      // Desktop, while something can still be sent: holding Enter walks the list (one request per card).
+      // Desktop, while something can still be sent: Enter sends the focused card, one per press.
       !mobile && !stop && cards.some((c) => !send.status.has(c.id)) ? h('div', { className: 'pp-muted pp-hint', text: t('enterHint') }) : null,
       cards.length ? h('div', { className: 'pp-cards' }, pendingFirst(cards, (c) => c.id).map(card)) : null,
     ];
@@ -363,7 +358,13 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
       case 'refused':
         return [h('div', { className: 'pp-error', text: t(view.reason) })];
       case 'error':
-        return [h('div', { className: 'pp-error', text: t('failed') })];
+        // Nothing is read again by itself: only this button (one click = one new try).
+        return [h('div', { className: 'pp-error' }, [
+          t('failed'),
+          h('div', { className: 'pp-actions' }, [
+            h('button', { className: 'btn pp-retry', type: 'button', text: t('retry'), on: { click: () => view.status === 'error' && view.retry() } }),
+          ]),
+        ])];
       case 'done':
         return planBody(view);
     }
@@ -424,13 +425,25 @@ export function createPopup({ t, show, storeUrl, mobile, tooltips, mode, modeVie
     }
     tooltips(host);
     // An answer re-renders the list: a focused send button keeps focus on the first one
-    // (holding Enter keeps walking down the list).
+    // (the next Enter press sends it).
     const lostSendFocus = focusFree && active !== document.activeElement && !!active?.classList?.contains('pp-send');
     if (focusNext || lostSendFocus) {
       focusNext = false;
-      if (focusFree && firstSend && !mobile) firstSend.focus(); // mobile: tap only, no Enter-hold
+      if (focusFree && firstSend && !mobile) firstSend.focus(); // mobile: tap only
     }
   }
+
+  // One key press = one action: Enter on our buttons acts only on a new press. Key repeats
+  // (a held Enter) and any Enter before the last one was released do nothing.
+  let enterDown = false;
+  host.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.repeat || enterDown) e.preventDefault();
+    enterDown = true;
+  });
+  const release = () => { enterDown = false; };
+  document.addEventListener('keyup', (e) => { if (e.key === 'Enter') release(); }, true);
+  window.addEventListener('blur', release);
 
   return { render };
 }

@@ -10,10 +10,10 @@ This document holds the locked decisions (grilling session, 2026-10-30) and thei
 rationale. It is the spec the implementation is built against. Lives in the same repo as
 timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.md`).
 
-> **Legality**: one click = one action. Every transport/request is a manual click (or a
-> held Enter key moving through the list, the pattern every approved resource sender
-> uses). No auto-send, no reacting to events, no external network calls, no Premium
-> Exchange. Built for Support approval and the in-game **Script Library**.
+> **Legality**: one click = one action. Every transport/request is a manual click or one
+> Enter key press (a held Enter sends nothing more: Script Library review, 2026-12-18).
+> No auto-send, no automatic retry, no reacting to events, no external network calls, no
+> Premium Exchange. Built for Support approval and the in-game **Script Library**.
 
 ---
 
@@ -83,7 +83,7 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
    - the **send list**: one row per target (§7).
 4. Change a setting → press Calculate again. The plan is a **snapshot**: computed once per
    Calculate, never re-planned under the user's mouse.
-5. Click each row's Send button, or hold **Enter** (desktop).
+5. Click each row's Send button, or press **Enter** once per card (desktop).
 6. The player goes to Academy › Store when resources have arrived and mass-stores.
 
 **Popup layout** (picked from the prototype, variant B; the prototype was removed in #13):
@@ -108,7 +108,7 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 - The send button sits **top-right of every card**. A sent card **moves to the bottom**
   (greyed, `✓ Sent`) at once, so the list keeps its height (TW centres the dialog
   vertically; removing cards made it jump) and the next card's button lands under the
-  cursor: repeated clicking on one spot or holding Enter goes fast. Only the ~200 ms
+  cursor: repeated clicking on one spot or pressing Enter goes fast. Only the ~200 ms
   lock remains.
 - The dialog is shown **once**; re-renders replace its contents (re-calling
   `Dialog.show` closes and fades it in again, which is slow).
@@ -116,14 +116,11 @@ timetool2 and shares its adapter/core/ui conventions (see `CLAUDE.md`, `DESIGN.m
 **Failure / captcha** (#19): a card the game refuses (its own error message, e.g. "Not
 enough resources available") is marked `✗ Failed` with that message and offers **its own**
 *Send village by village* rows (§7); every other card stays usable and focus moves on as
-after a success, so a held Enter keeps going (changed 2026-12-06: a single "not enough
-resources" right after troops were queued stopped the run; the two-in-a-row stop below is
-the guard). The game's message is shown
-as plain text (several errors come as an HTML list: items joined). **Two game errors in a
-row** stop everything like the failures below (`The game refused twice in a row … refresh the
-page and run the script again`): some refusals hold for every card (stale session,
-sitter/vacation limits, market unavailable), and their text is translated, so the rule
-counts instead of reading it. Bot protection (captcha), an HTTP error, no answer, or sending
+after a success: the next Enter press sends the next card. The game's message is shown
+as plain text (several errors come as an HTML list: items joined). (Until 2026-12-18 two
+game errors in a row stopped everything: a held Enter could run through every card while
+the game refused them all. With one press per card the player sees each refusal, so that
+stop and its message are gone.) Bot protection (captcha), an HTTP error, no answer, or sending
 unavailable stop everything: the remaining rows grey out. A stop holds until the popup
 closes, whichever plan's request caused it (also after Recalculate). No retry or captcha
 logic. The player refreshes, solves the captcha and runs
@@ -180,7 +177,7 @@ src/
   function** (`Dialog.isContentValid` in `game.js`); a raw DOM node throws
   `invalid dialog content`. Wrap our `h()` trees in `$(…)`.
 - **Native look only** (TW tables/buttons). Must work on **mobile** (`game_data.device`):
-  rows become stacked cards; no Enter-hold there, just tap.
+  rows become stacked cards; no Enter there, just tap.
 - **English only** for v1; every label goes through the i18n table so a language is
   only a table entry. Data parsing is language-independent (ids, attributes, numbers —
   never translated header text).
@@ -481,25 +478,30 @@ Export/import and schema migration follow timetool2's `settings.js`.
   `TribalWars.post('market', {ajaxaction:'map_send', village: srcId},
   {target_id, wood, stone, iron})` (Shinko's Warehouse Balancer), when the request
   path fails or is unavailable.
-- After a click, **lock all buttons ~200 ms, then focus the next row's button**, so
-  holding Enter moves down the list (the approved-scripts pattern). Sent rows are marked
-  done. Failure: see §1.
+- After a click, **lock all buttons ~200 ms, then focus the next row's button**, so the
+  next Enter press sends the next row. Sent rows are marked done. Failure: see §1.
+- **One Enter press = one action (Script Library review, 2026-12-18).** Rejected #2260 and
+  #2262 asked to "require releasing Enter before each further delivery" and to remove the
+  instruction to hold it. The popup cancels Enter's key repeats (`event.repeat`) and any
+  Enter before the last one was released (keyup on the document; window blur releases too).
+  Checked in Chrome with trusted key events (DevTools `Input.dispatchKeyEvent`): one press
+  held with 20 auto-repeats = 1 click, without the guard 21. The approved #2139 already let
+  a held Enter walk the list (stopping at a game error); the reviewers only flagged it once
+  the description and changelog of #2260 advertised holding Enter.
 - **Strictly one request at a time (#19).** The next button unlocks once the previous
   answer has arrived *and* the ~200 ms lock is over, whichever is later, so every pre-check
   uses the game's latest numbers. This holds for fallback rows too, and *Send village by
   village* and Recalculate stay disabled while a request is pending (so every answer
   belongs to the plan on screen; a new plan re-reads the overviews after it, so it needs no
-  numbers from the old plan's answers). Holding Enter still walks the list: key repeats on
-  a disabled button do nothing, and focus moves on when it unlocks (also after one game
-  error; two in a row stop everything, §1).
+  numbers from the old plan's answers). Focus moves on when it unlocks (also after a game
+  error, §1).
 - Never one request per merchant; a row carries all three resources and N merchants.
 - Implemented (#6, `core/send.js` + `ui/popup.js`): `call` body is `target_id: 0` +
   `resource[src][wood|stone|iron]` for every source (zeros included). Outcomes: success
   (toast `response.success ?? .message`), game error (message on that card; offers that
   card's fallback rows; the other cards keep sending), HTTP error (`onError(xhr)`), bot
   protection (`onError()` without argument), no answer within 10 s (TW calls no callback
-  on 429/503). Every failure but a game error greys out the rest (#19), and so does a
-  second game error in a row. `k of n sent` counts a failed card whose fallback rows were
+  on 429/503). Every failure but a game error greys out the rest (#19). `k of n sent` counts a failed card whose fallback rows were
   all sent. Smoke test:
   `node test/package-planner/send.smoke.mjs` (headless Chrome, stubbed `TribalWars.post`).
 - **Pre-check with the game's numbers (#16, `checkCard` in `core/send.js`).** A successful
@@ -828,86 +830,128 @@ and checks the shipped text on every `npm test`:
   (world config).
 - **Throttle**: exactly one `fetch(` (`fetchText`) and one `TribalWars.post(`
   (`postMarket`), both inside `queue.add`; the planner's queue has `minIntervalMs: 200`
-  (≤ 5 requests/s; the spacing itself is unit-tested in `test/queue.test.js`). GETs retry
-  once through the queue; market posts never retry (they always resolve with an outcome).
+  (≤ 5 requests/s; the spacing itself is unit-tested in `test/queue.test.js`) and
+  `maxAttempts: 1`: nothing is retried automatically (Script Library review, 2026-12-18:
+  "replace automatic read retries with a manual Retry button"). A failed read shows the
+  error with a **Retry** button that runs what failed once per click (opening the popup:
+  the world config and the opening totals; a plan: the plan's reads again). Market posts
+  never retried either (they always resolve with an outcome).
+- **One key press = one action**: Enter's repeats are cancelled until it is released, no
+  instruction to hold Enter, and the bundle never clicks or dispatches events itself.
 - **Banner** on top (one click = one action, read-only, ≤ 5 requests/s, no external
   calls), strict mode, one IIFE, no module syntax, parses as a classic script, not minified.
 Result on #13: all pass. Click lock 200 ms + one request per click: `send.smoke.mjs`.
 
 ## Script Library / forum submission
 
-Approved: the version from `503cce9` (§0). The update to submit (`dist/package-planner.js`):
+**Approved:** the Noble Package Planner from `503cce9`, revision #2139 (§0).
 
-> **Noble Package Planner** (classic worlds, premium account)
-> Plans market transports between your own villages so your academy villages can store as
-> many complete noble packages as possible — account-wide, not village by village. Open it
-> from the quickbar on any page, press *Plan noble packages*, and you get one card per
-> academy village: how many packages it can store after arrival, what comes from where, and
-> when the last merchants arrive. Each card has one button that sends TW's own *Request
-> resources* for that village (fallback: one transport per click). Storing the packages
-> stays manual (Academy › Store).
-> **Rules**: one click = one action; buttons lock 200 ms after each click; nothing is sent,
-> stored, minted or trained automatically. It only reads your premium overviews, the
-> world config and (with a noble target) one academy page — all from TribalWars, at most
-> 5 requests per second. No external calls. Settings (travel limit, default 0:15; reserve;
-> merchants to keep home; sender/receiver group; noble target) are saved per world.
-> Source: readable, not minified.
->
-> **Changes since the approved version**
-> - More packages on accounts with many academy villages: each village now considers every
->   academy within the travel limit (up to 25,000 pairs) instead of only its 20 nearest.
-> - Max travel time defaults to 0:15 (was no limit); a longer time gives more packages.
-> - Faster on large accounts: after about a second of fine-tuning which package is cheapest,
->   the planner keeps every package that fits (a 247-village account: 6.6 s to 2.8 s, same
->   number of packages); and once a package turns out impossible, the next ones are first
->   tried with only the resource that ran out, so impossible packages are skipped early
->   (same account later that day: 4.8 s to 2.6 s, same packages).
-> - One scrollbar: the card list no longer scrolls inside the popup, and the popup no longer
->   scrolls sideways.
-> - An academy's own production counts until its last transport arrives, so it needs less.
-> - No card for a village only a few units short: its own production completes it.
-> - Incoming transports are read correctly when the game shows the amounts in a nested
->   element (two amounts were read as one).
-> - Holding Enter keeps going after one game error; two in a row still stop everything.
-> - Faster reading with many transports on the way: when the game's "all" page already
->   lists every transport, the linked pages are no longer read again (237 transports: 10
->   fewer requests).
-> - No green "resources were shipped" box after each Request: the card shows ✓ Sent.
-> - Dutch: on tribalwars.nl the planner speaks Dutch (picked from the game's market);
->   everywhere else English, which is also the fallback for any missing label.
-> - A short tip above the cards: hold Enter to send them one by one (desktop only).
-> - The opening screen shows your total resources and estimated production per hour.
-> - Simpler settings: the warehouse buffer (now always 2%) and the production switch (now
->   always on) are gone; the rest is a two-column form with the game's own tooltips, which
->   folds into one line (remembered).
-> - The debug output left in the parsers is removed.
-> Unchanged: one click = one request, nothing automatic, read-only GETs plus the market
-> requests you click, at most 5 requests per second, no external calls.
+**Rejected 2026-12-10, both for the same two points:**
+- Noble Package Planner update #2260: "Please require releasing Enter before each further
+  delivery and remove the instruction to hold the key. Replace automatic read retries with
+  a manual Retry button."
+- AM Resource Planner #2262 (`aeebe46`): "Please block successive deliveries while Enter is
+  held and require a new key press. Also replace automatic read retries with manual Retry."
 
-The AM Resource Planner and the Warehouse Balancer are submitted separately, each with
-its own banner (`build.mjs`) as the reviewer text. The AM Resource Planner
-(`dist/am-resource-planner.js`), submitted 2026-12-10 (`aeebe46`; categories Account
-Manager + Resources and trading; requires Premium Account + Account Manager; no user data;
-the description below in the form's BBCode, lists as plain dashes):
+Fixed 2026-12-18 (§7, Review audit): one Enter press = one card, a failed read shows a
+Retry button, nothing retried automatically. #2139 already let a held Enter walk the list
+and retried a failed read once; it was approved like that. FarmGod (NL Library,
+`FarmGod_208446.js`, registered to `nl.tribalwars@coma.innogames.de`) still sends a farm on
+every Enter keydown, key repeats included, and retries reads up to 3 times (twLib).
 
-> **AM Resource Planner** (premium account, Account Manager)
-> Plans market transports between your own villages so every village the Account Manager
-> develops can pay for its next hour of building (setting) — planned for all villages at
-> once, not one by one. Open it from the quickbar on any page and press *Plan building*.
-> It reads each village's construction template and build queue, works out the next steps
-> the Account Manager will build (including its farm and warehouse rules), and gives the
-> villages with the least building covered their next step first, so no village is left
-> waiting while another gets hours. You get one card per receiving village: its building
-> time covered before → after, the steps the resources pay for, and when the last merchants
-> arrive. Each card has one button that sends TW's own *Request resources* for that village
-> (fallback: one transport per click). Building stays with the Account Manager.
-> **Rules**: one click = one action; buttons lock 200 ms after each click; nothing is sent,
-> built or queued automatically. It only reads your premium overviews, the Account
-> Manager's construction list, the templates in use, the world config and the public
-> building config — all from TribalWars, at most 5 requests per second. No external calls.
-> Settings (building time, default 1:00; travel limit, default the building time; reserve;
-> merchants to keep home; sender/receiver group) are saved per world. English, and Dutch on
-> tribalwars.nl. Source: readable, not minified.
+### Noble Package Planner: the update to submit (`dist/package-planner.js`)
+
+Description (BBCode, the form's layout; updated to the current labels and settings: the
+old one still named *Calculate plan*, *Send* and two removed settings):
+
+```
+[b]For classic worlds (resource packages, not coins). Premium Account required.[/b]
+
+Fills your academy villages with as many complete noble packages as possible. It plans market transports between your own villages across your whole account, not village by village.
+
+[b]How to use[/b]
+1. Run the script on any page. A popup opens.
+2. Adjust the settings if you want, then press [b]Plan noble packages[/b].
+3. You get one card per academy village: how many packages it can store once everything has arrived, where the resources come from, and when the last merchants arrive.
+4. Press each card's [b]Request[/b] button. It sends the game's own "Request resources" for that village. On a computer, Enter works too: one press sends one card. If the game refuses a card, that card offers one transport per click instead.
+5. When the resources have arrived, store the packages yourself in Academy > Store.
+
+Transports already on the way are counted, so you can run it again at any time. On a coin world it shows a message and does nothing.
+
+[b]Settings[/b] (in the popup, saved per world in your browser)
+- Max travel time (default 0:15)
+- Sender group and receiver group
+- Nobles to plan for (empty = as many packages as possible)
+- Reserve resources (wood/clay/iron)
+- Reserve merchants
+
+[b]Rules[/b]
+- One click or one Enter press is one action, and buttons lock for 200 ms after each one. Holding Enter sends nothing more.
+- Nothing is sent, stored, minted or trained automatically.
+- Nothing is retried automatically: if reading fails, a Retry button tries again.
+- It only reads your premium overviews, the world config and, with a noble target, one academy page. All of these come from TribalWars, at most 5 requests per second.
+- It makes no requests to other sites and uses no cookies.
+```
+
+Change log (plain dashes, as the form shows them):
+
+```
+Fixes for the review of #2260:
+- One Enter press sends one card; holding Enter sends nothing more. The tip above the cards now says to press Enter for the next card.
+- A failed read is no longer retried automatically: the error shows a Retry button.
+- Two refused cards in a row no longer stop everything: each card is its own click or key press, so each refusal shows on its card.
+Changes since the approved version:
+- More packages on accounts with many academy villages.
+- Max travel time defaults to 0:15.
+- An academy's own production counts until its last transport arrives.
+- Faster on large accounts: the work budget plus "trial first" (6.6 → 2.8 s and 4.8 → 2.6 s on your data, same packages).
+- No card for a village only a few units short.
+- Incoming transports are read correctly, and that list is no longer read twice.
+- After a refused card, the focus moves on to the next card.
+- The opening screen shows total resources and production.
+- Simpler settings: two columns, the game's own tooltips, folded by default.
+- No green box after a Request.
+- One scrollbar, and no sideways scrolling.
+- Dutch on tribalwars.nl.
+- The debug output in the parsers is removed.
+```
+
+### AM Resource Planner: resubmit (`dist/am-resource-planner.js`)
+
+Categories Account Manager + Resources and trading; requires Premium Account + Account
+Manager; no user data. Description (BBCode, lists as plain dashes):
+
+```
+Plans market transports between your own villages so every village the Account Manager develops can pay for its next hour of building (setting), planned for all villages at once, not one by one.
+
+Open it from the quickbar on any page and press [i]Plan building[/i]. It reads each village's construction template and build queue, works out the next steps the Account Manager will build (including its farm and warehouse rules), and gives the villages with the least building covered their next step first, so no village is left waiting while another gets hours. You get one card per receiving village: its building time covered before → after, the steps the resources pay for, and when the last merchants arrive. Each card has one button that sends TW's own [i]Request resources[/i] for that village (fallback: one transport per click). On a computer, Enter works too: one press sends one card. Building stays with the Account Manager.
+
+[b]Rules[/b]
+- One click or one Enter press = one action; buttons lock 200 ms after each one. Holding Enter sends nothing more.
+- Nothing is sent, built or queued automatically.
+- Nothing is retried automatically: if reading fails, a Retry button tries again.
+- It only reads your premium overviews, the Account Manager's construction list, the templates in use, the world config and the public building config, all from TribalWars, at most 5 requests per second. No external calls.
+
+[b]Settings[/b] (saved per world)
+- Building time per village (default 1:00)
+- Max travel time (default: the building time)
+- Resources and merchants to keep home
+- Sender and receiver group
+
+English, and Dutch on tribalwars.nl. Source: readable, not minified.
+```
+
+Change log:
+
+```
+Fixes for the review of #2262:
+- One Enter press sends one card; holding Enter sends nothing more.
+- A failed read is no longer retried automatically: the error shows a Retry button.
+- Two refused cards in a row no longer stop everything: each card is its own click or key press, so each refusal shows on its card.
+```
+
+The Warehouse Balancer (`dist/warehouse-balancer.js`) is not submitted yet; it has the same
+fixes. Each script's banner (`build.mjs`) is the reviewer text.
 
 ScriptAPI author: `markwalet`, `scripts@tw-tracker.net` (`AUTHOR` in
 `src/package-planner/bootstrap.js`).
