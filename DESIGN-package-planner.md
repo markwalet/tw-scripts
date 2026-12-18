@@ -862,7 +862,8 @@ every Enter keydown, key repeats included, and retries reads up to 3 times (twLi
 ### Noble Package Planner: the update to submit (`dist/package-planner.js`)
 
 Description (BBCode, the form's layout; updated to the current labels and settings: the
-old one still named *Calculate plan*, *Send* and two removed settings):
+old one still named *Calculate plan*, *Send* and two removed settings). No Rules section
+(2026-12-18, as for the Send Timer): the banner tells the reviewer, step 4 tells the player:
 
 ```
 [b]For classic worlds (resource packages, not coins). Premium Account required.[/b]
@@ -884,13 +885,6 @@ Transports already on the way are counted, so you can run it again at any time. 
 - Nobles to plan for (empty = as many packages as possible)
 - Reserve resources (wood/clay/iron)
 - Reserve merchants
-
-[b]Rules[/b]
-- One click or one Enter press is one action, and buttons lock for 200 ms after each one. Holding Enter sends nothing more.
-- Nothing is sent, stored, minted or trained automatically.
-- Nothing is retried automatically: if reading fails, a Retry button tries again.
-- It only reads your premium overviews, the world config and, with a noble target, one academy page. All of these come from TribalWars, at most 5 requests per second.
-- It makes no requests to other sites and uses no cookies.
 ```
 
 Change log (plain dashes, as the form shows them):
