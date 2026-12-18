@@ -4,6 +4,7 @@
 //   dist/am-resource-planner.js (entry src/package-planner/bootstrap-build.js)
 //   dist/warehouse-balancer.js (entry src/package-planner/bootstrap-balance.js)
 //   dist/troop-overview.js     (entry src/troop-overview/bootstrap.js)
+//   dist/tw-tracker-link.js    (entry src/tw-tracker-link/bootstrap.js)
 // Readable output is a hard requirement — TW reviewers read the hosted files.
 // JSDoc type comments are stripped automatically (esbuild re-prints the AST and drops
 // non-legal comments); legalComments:'none' guarantees nothing lingers.
@@ -167,12 +168,38 @@ export const troopsOptions = {
   },
 };
 
+// Bundled flat inside our own wrapper, like the planner.
+/** @type {import('esbuild').BuildOptions} */
+export const trackerLinkOptions = {
+  ...common,
+  format: 'esm',
+  entryPoints: [resolve(__dirname, 'src/tw-tracker-link/bootstrap.js')],
+  outfile: resolve(__dirname, 'dist/tw-tracker-link.js'),
+  footer: { js: '})();' },
+  banner: {
+    js: [
+      `// TW Tracker Link — TribalWars quickbar link to the matching page on tw-tracker.net.`,
+      `// One click opens one new tab: on a player, tribe or village profile, that player,`,
+      `// tribe or village on tw-tracker.net; on the map, the world's map there; on any other`,
+      `// screen, your own player page. Every link carries ?utm_source=quickbar.`,
+      `// Reads only game_data (world, screen, your player id) and the id in this page's URL.`,
+      `// Network: none. No requests (not even ScriptAPI.register), no cookies, no storage, no`,
+      `// settings and no text of its own. The tab opens without referrer or opener, so`,
+      `// tw-tracker.net receives the link itself and nothing else.`,
+      `// Built from source; do not edit dist/ by hand.`,
+      `(() => {`,
+      `"use strict";`,
+    ].join('\n'),
+  },
+};
+
 const builds = [
   { name: 'dist/send-timer.js', options: timetool2Options },
   { name: 'dist/package-planner.js', options: plannerOptions },
   { name: 'dist/am-resource-planner.js', options: buildPlannerOptions },
   { name: 'dist/warehouse-balancer.js', options: balancerOptions },
   { name: 'dist/troop-overview.js', options: troopsOptions },
+  { name: 'dist/tw-tracker-link.js', options: trackerLinkOptions },
 ];
 
 // Imported (the bundle audit test) -> only export the options; run as a script -> build.

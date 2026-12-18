@@ -90,13 +90,39 @@ From the same source, with the same rules and its own settings
 (`dist/warehouse-balancer.js`): moves surplus out of villages whose warehouse fills up
 before your next run (setting, default 8:00).
 
+## TW Tracker Link (not submitted yet)
+
+A quickbar link to the matching page on [tw-tracker.net](https://tw-tracker.net)
+(`dist/tw-tracker-link.js`). One click opens one new tab:
+
+| You are on | It opens |
+|---|---|
+| a player's profile | that player on tw-tracker |
+| a tribe's profile | that tribe |
+| a village's info page | that village |
+| the map | the world's map |
+| any other screen | your own player page |
+
+Every link ends in `?utm_source=quickbar`, so tw-tracker can count visits from the
+quickbar.
+
+- **What it reads:** from `game_data`, the world code, the screen and your own player id;
+  from the page's URL, the `id` of the profile you are looking at. Nothing else.
+- **What it sends:** nothing. It makes no requests (it does not even call
+  `ScriptAPI.register`, which posts to the game), sets no cookies and stores nothing. The
+  only traffic is the tw-tracker page your browser opens, and that tab opens without
+  referrer or opener, so tw-tracker gets the link and nothing else.
+- **Every market:** it has no settings and no text of its own, so there is nothing to
+  translate or configure. World codes and ids are the game's own, on every market and on
+  classic, casual and speed worlds alike.
+
 ## Development
 
 Node 24, ESM. esbuild is the only dependency.
 
 ```bash
 npm install
-npm run build                              # dist/: the three planners, timetool2, troop overview
+npm run build                              # dist/: the three planners, timetool2, troop overview, tracker link
 npm run watch                              # rebuild on change
 npm test                                   # unit tests
 node test/package-planner/send.smoke.mjs   # headless-Chrome send smoke test (after build)
