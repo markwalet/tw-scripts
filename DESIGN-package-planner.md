@@ -904,7 +904,7 @@ Changes since the approved version:
 - More packages on accounts with many academy villages.
 - Max travel time defaults to 0:15.
 - An academy's own production counts until its last transport arrives.
-- Faster on large accounts: the work budget plus "trial first" (6.6 → 2.8 s and 4.8 → 2.6 s on your data, same packages).
+- Faster on large accounts: the work budget plus "trial first" (6.6 → 2.8 s and 4.8 → 2.6 s on a 247-village account, same packages).
 - No card for a village only a few units short.
 - Incoming transports are read correctly, and that list is no longer read twice.
 - After a refused card, the focus moves on to the next card.
