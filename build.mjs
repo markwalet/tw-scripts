@@ -178,7 +178,7 @@ export const trackerLinkOptions = {
   footer: { js: '})();' },
   banner: {
     js: [
-      `// TW Tracker Link — TribalWars quickbar link to the matching page on tw-tracker.net.`,
+      `// TW Tracker Link: TribalWars quickbar link to the matching page on tw-tracker.net.`,
       `// One click opens one new tab: on a player, tribe or village profile, that player,`,
       `// tribe or village on tw-tracker.net; on the map, the world's map there; on any other`,
       `// screen, your own player page. Every link carries ?utm_source=quickbar.`,

@@ -18,8 +18,8 @@ TribalWars scripts. Four of them live here:
   Farm space (Production overview) in one line. Reads the group selected in the game
   (`game_data.group_id`), never another: TW remembers the group a page was asked for.
   Runs on any page.
-- **TW Tracker Link** (`dist/tw-tracker-link.js`, not submitted yet; spec: markwalet/tw-tracker#283)
-  — a quickbar click opens the matching tw-tracker.net page in a new tab (profile -> same
+- **TW Tracker Link** (`dist/tw-tracker-link.js`, not submitted yet; spec: markwalet/tw-tracker#283):
+  a quickbar click opens the matching tw-tracker.net page in a new tab (profile -> same
   player/tribe/village, map -> world map, else your own player page), `?utm_source=quickbar`.
   No requests at all (not even `ScriptAPI.register`: it POSTs), no storage, no settings, no
   text of its own. `test/tw-tracker-link/bundle-audit.test.js` guards that.
