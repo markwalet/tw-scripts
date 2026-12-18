@@ -1,6 +1,6 @@
 # CLAUDE.md — working in tw-scripts
 
-TribalWars scripts. Three of them live here:
+TribalWars scripts. Four of them live here:
 
 - **timetool2** (public name **Send Timer**, `dist/send-timer.js`) — attack-timing aid, a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
@@ -18,6 +18,11 @@ TribalWars scripts. Three of them live here:
   Farm space (Production overview) in one line. Reads the group selected in the game
   (`game_data.group_id`), never another: TW remembers the group a page was asked for.
   Runs on any page.
+- **TW Tracker Link** (`dist/tw-tracker-link.js`, not submitted yet; spec: markwalet/tw-tracker#283)
+  — a quickbar click opens the matching tw-tracker.net page in a new tab (profile -> same
+  player/tribe/village, map -> world map, else your own player page), `?utm_source=quickbar`.
+  No requests at all (not even `ScriptAPI.register`: it POSTs), no storage, no settings, no
+  text of its own. `test/tw-tracker-link/bundle-audit.test.js` guards that.
 
 ## What this tool is (and the hard line)
 
@@ -34,7 +39,8 @@ out of scope, permanently.
 npm install                       # once
 npm run build                     # bundle every script: dist/send-timer.js (timetool2),
                                   #   dist/package-planner.js, am-resource-planner.js,
-                                  #   warehouse-balancer.js, troop-overview.js
+                                  #   warehouse-balancer.js, troop-overview.js,
+                                  #   tw-tracker-link.js
 npm run watch                     # rebuild both on change
 npm test                          # unit tests for core/ + shared/ (node --test)
 ```
@@ -117,6 +123,9 @@ src/
                    Copied by the popup's Share buttons (shared/dom.js copyText)
     ui/popup.js    summary table + tabs + filters; only the list re-renders on input;
                    links open in a new tab (the popup stays)
+  tw-tracker-link/  TW Tracker Link (entry -> dist/tw-tracker-link.js)
+    adapter/tw.js  the only module touching game_data, location and window.open
+    core/target-url.js  game data + query string -> tw-tracker URL (pure)
   test/fixtures/troop-overview/  trimmed, anonymised slices of the user's enc1 troop
                    overview (away_detail, support_detail, complete) + commands (return)
   test/fixtures/package-planner/  trimmed, anonymised slices of the user's real enc1
