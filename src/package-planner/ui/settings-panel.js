@@ -113,7 +113,7 @@ export function createSettingsPanel({ t, get, save }) {
     line.style.display = s.formOpen ? 'none' : '';
     const head = h('div', { className: 'pp-sethead', role: 'button', tabindex: '0', on: {
       click: () => toggle(),
-      keydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } },
+      keydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) toggle(); } },
     } }, [h('b', { text: `⚙ ${t('settingsTitle')}` }), arrow, line]);
     function toggle() {
       const open = !get().formOpen;

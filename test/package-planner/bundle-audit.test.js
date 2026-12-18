@@ -43,6 +43,17 @@ test('bundle audit: each script holds only its own plan (the approved planner no
     const q = /createQueue\(\{([^}]*)\}\)/.exec(bundle.slice(bundle.indexOf('// src/package-planner/adapter/tw.js')));
     assert.ok(q, 'planner queue');
     assert.ok(+(/minIntervalMs:\s*(\d+)/.exec(q[1])?.[1] ?? 0) >= 200, `queue spacing >= 200 ms: ${q[1]}`);
+    assert.match(q[1], /maxAttempts:\s*1\b/, `no automatic retry: ${q[1]}`);
+  });
+
+  test(`bundle audit (${name}): one key press = one action, a failed read waits for Retry`, () => {
+    // A held Enter's key repeats (and any Enter before the last one was released) are cancelled.
+    assert.match(bundle, /if \(e\.repeat \|\| enterDown\)\s*e\.preventDefault\(\);/, 'Enter repeats cancelled');
+    assert.match(bundle, /addEventListener\("keyup"/, 'released on keyup');
+    assert.ok(!/hold Enter|houd Enter/i.test(bundle), 'no instruction to hold Enter');
+    assert.ok(/pp-retry/.test(bundle) && /retry: "Retry"/.test(bundle), 'a Retry button');
+    // The script never clicks or sends by itself: no scripted clicks or key events.
+    for (const act of ['.click()', 'dispatchEvent', 'new KeyboardEvent', 'new MouseEvent', '.trigger(']) assert.ok(!bundle.includes(act), `does ${act}`);
   });
 
   test(`bundle audit (${name}): reviewer banner on top, readable (not minified)`, () => {

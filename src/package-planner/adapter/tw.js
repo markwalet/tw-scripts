@@ -13,8 +13,9 @@ import { twAdapter } from '../../shared/tw-adapter.js';
 
 // Every request goes through ONE throttled queue: starts >= 200 ms apart (<= 5/s). Kept on
 // window so running the script again (a second quickbar click) shares it: still <= 5/s.
+// maxAttempts 1: nothing is retried automatically; a failed read shows a Retry button.
 /** @type {ReturnType<typeof createQueue>} */
-const queue = (w.__nppQueue ??= createQueue({ concurrency: 2, maxAttempts: 2, minIntervalMs: 200 }));
+const queue = (w.__nppQueue ??= createQueue({ concurrency: 2, maxAttempts: 1, minIntervalMs: 200 }));
 
 const base = twAdapter(w, { label: '[Noble Package Planner]', queue });
 export const { register, storage, market, fetchText, showDialog, isMobile, tooltips } = base;

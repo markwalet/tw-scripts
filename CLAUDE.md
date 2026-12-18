@@ -5,12 +5,16 @@ TribalWars scripts. Four of them live here:
 - **timetool2** (public name **Send Timer**, `dist/send-timer.js`) — attack-timing aid, a ground-up rewrite of the original
   `timetool.js`. **`DESIGN.md` is its spec — read it first; it holds every locked
   decision and the rationale.** Most of this file is the operational how-to for it.
-- **Noble Package Planner** (approved 2026-12-10 as of `503cce9`, `.net` classic worlds) —
+- **Noble Package Planner** (approved as of `503cce9`, revision #2139, `.net` classic worlds) —
   plans market transports so academy villages can store noble resource packages. Spec:
   **`DESIGN-package-planner.md`** (§0: approval and the split). Same layering rules as
   below (adapter / pure core / ui). Its source tree also builds two more scripts: the
-  **AM Resource Planner** (submitted 2026-12-10 as of `aeebe46`, awaiting review;
-  DESIGN-package-planner.md §10 "Submission") and the **Warehouse Balancer** (not submitted yet).
+  **AM Resource Planner** and the **Warehouse Balancer** (not submitted yet). The planner
+  update #2260 and the AM Resource Planner #2262 were rejected 2026-12-10 (held Enter,
+  automatic read retries) and fixed 2026-12-18: **one Enter press = one action** (key
+  repeats cancelled until released), **no automatic retry** (`maxAttempts: 1`, a failed
+  read shows Retry). Both resubmitted 2026-12-18, awaiting review. Don't bring either back. Submission texts: DESIGN-package-planner.md
+  "Script Library / forum submission".
 - **Troop Overview** (spike, premium) — where your troops are: home / in your other
   villages / supporting others / on the way / returning, support grouped by player, tribe or village
   (village totals, search, unit filter), support received. Recall / send back per village,

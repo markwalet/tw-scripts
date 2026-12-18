@@ -18,8 +18,10 @@ Academy › Store.
 It is a transport aid, not a bot.
 
 - **One click = one action.** Every button sends one market request for one target, and
-  only when you click it. Holding Enter moves down the list one click at a time.
-- **It never sends anything automatically.** Nothing is retried, repeated, stored, minted
+  only when you click it. On a computer, one Enter press sends the next card; holding Enter
+  sends nothing more.
+- **It never sends anything automatically.** Nothing is retried (a failed read shows a
+  Retry button), repeated, stored, minted
   or trained by the script.
 - **Read-only fetches.** It reads your premium overviews, the public world config and (only
   with a noble target) one academy page, through one queue of at most 5 requests per second.
@@ -37,7 +39,7 @@ It is a transport aid, not a bot.
 2. Run it on any page. A popup opens with the settings at the top.
 3. Adjust the settings if you want, then click **Plan noble packages**. The popup shows how
    many packages you can store after everything arrives, and one card per academy village.
-4. Click each card's **Request** button (or hold Enter). A card the game refuses shows the
+4. Click each card's **Request** button (or press Enter, once per card). A card the game refuses shows the
    game's message and offers to send village by village instead. If a captcha or error
    stops everything, refresh, solve it and run the planner again: transports already on
    the way are counted.
@@ -73,7 +75,7 @@ external calls.
 2. Run it on any page and click **Plan building**. The popup shows how many Account Manager
    villages have the building time covered after everything arrives, why the others don't,
    and one card per receiving village (covered time before → after, the steps it pays for).
-3. Click each card's **Request** button (or hold Enter).
+3. Click each card's **Request** button (or press Enter, once per card).
 
 | Setting | Default |
 |---|---|
