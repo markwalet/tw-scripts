@@ -1,5 +1,5 @@
-// tw-tracker-link/bootstrap.js — entry point of TW Tracker Link: one quickbar click opens
-// the matching tw-tracker page in a new tab. No requests, no storage, no settings and no
+// tw-tracker-link/bootstrap.js, the entry point of TW Tracker Link. One quickbar click
+// opens the matching tw-tracker page in a new tab. No requests, no storage, no settings and no
 // text of its own (so nothing to translate). It does not call ScriptAPI.register either:
 // that POSTs to the game server, and this script makes no requests at all.
 

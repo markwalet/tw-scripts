@@ -1,5 +1,5 @@
-// tw-tracker-link/adapter/tw.js — the ONLY TW Tracker Link module that touches the page:
-// game_data, location and window.open. All untyped global access goes through this one
+// tw-tracker-link/adapter/tw.js is the ONLY TW Tracker Link module that touches the page
+// (game_data, location and window.open). All untyped global access goes through this one
 // cast (checkJs covers the rest).
 const w = /** @type {any} */ (window);
 

@@ -1,4 +1,4 @@
-// tw-tracker-link/core/target-url.js — PURE: which tw-tracker page matches the game screen.
+// tw-tracker-link/core/target-url.js (PURE): which tw-tracker page matches the game screen.
 // No DOM, no globals: game data and the page's query string in, one URL out. tw-tracker
 // uses the game's own world codes and ids, so nothing needs to be looked up.
 
