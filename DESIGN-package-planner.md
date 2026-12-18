@@ -913,18 +913,13 @@ Changes since the approved version:
 ### AM Resource Planner: resubmit (`dist/am-resource-planner.js`)
 
 Categories Account Manager + Resources and trading; requires Premium Account + Account
-Manager; no user data. Description (BBCode, lists as plain dashes):
+Manager; no user data. Description (BBCode, lists as plain dashes; no Rules section, as
+above):
 
 ```
 Plans market transports between your own villages so every village the Account Manager develops can pay for its next hour of building (setting), planned for all villages at once, not one by one.
 
 Open it from the quickbar on any page and press [i]Plan building[/i]. It reads each village's construction template and build queue, works out the next steps the Account Manager will build (including its farm and warehouse rules), and gives the villages with the least building covered their next step first, so no village is left waiting while another gets hours. You get one card per receiving village: its building time covered before → after, the steps the resources pay for, and when the last merchants arrive. Each card has one button that sends TW's own [i]Request resources[/i] for that village (fallback: one transport per click). On a computer, Enter works too: one press sends one card. Building stays with the Account Manager.
-
-[b]Rules[/b]
-- One click or one Enter press = one action; buttons lock 200 ms after each one. Holding Enter sends nothing more.
-- Nothing is sent, built or queued automatically.
-- Nothing is retried automatically: if reading fails, a Retry button tries again.
-- It only reads your premium overviews, the Account Manager's construction list, the templates in use, the world config and the public building config, all from TribalWars, at most 5 requests per second. No external calls.
 
 [b]Settings[/b] (saved per world)
 - Building time per village (default 1:00)
